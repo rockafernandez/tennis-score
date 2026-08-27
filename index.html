@@ -26,6 +26,22 @@
         <div class="section-title">Configuración del partido</div>
 
         <label class="field">
+          <span>Nombre del torneo</span>
+          <input id="tournamentInput" maxlength="40" autocomplete="off" placeholder="GUATEMALA OPEN" required>
+        </label>
+
+        <label class="field">
+          <span>Ronda</span>
+          <select id="roundInput">
+            <option value="Primera ronda">Primera ronda</option>
+            <option value="Segunda ronda">Segunda ronda</option>
+            <option value="Cuartos de final">Cuartos de final</option>
+            <option value="Semifinal">Semifinal</option>
+            <option value="Final">Final</option>
+          </select>
+        </label>
+
+        <label class="field">
           <span>Apellido jugador 1</span>
           <input id="player1Input" maxlength="18" autocomplete="off" placeholder="FERNANDEZ" required>
         </label>
@@ -58,8 +74,9 @@
     <section id="matchView" class="view hidden">
       <header class="topbar">
         <div>
-          <div class="eyebrow">PARTIDO EN CURSO</div>
+          <div id="matchTournament" class="eyebrow">PARTIDO EN CURSO</div>
           <div id="phaseLabel" class="phase-label">SET 1</div>
+          <div id="matchRound" class="round-live">Primera ronda</div>
         </div>
         <button id="menuBtn" class="icon-btn" type="button" aria-label="Opciones">⋮</button>
       </header>
@@ -166,7 +183,8 @@
 
     <section id="winnerView" class="view hidden">
       <div class="winner-card panel">
-        <div class="eyebrow">PARTIDO TERMINADO</div>
+        <div id="winnerTournament" class="eyebrow">PARTIDO TERMINADO</div>
+        <div id="winnerRound" class="winner-round">Ronda</div>
         <div class="trophy">🏆</div>
         <h2 id="winnerName">GANADOR</h2>
         <div id="winnerScore" class="winner-score"></div>

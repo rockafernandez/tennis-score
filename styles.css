@@ -339,3 +339,37 @@ input:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(83,215,2
   .watch-help { font-size: .68rem; }
   .score-row { grid-template-columns: minmax(78px, 1.55fr) repeat(4, minmax(36px, .68fr)); }
 }
+
+
+/* v3 tournament / round */
+select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 14px 15px;
+  background: rgba(8,12,19,.85);
+  color: var(--text);
+  outline: none;
+  appearance: auto;
+}
+select:focus {
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 3px rgba(83,215,255,.12);
+}
+.round-live {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.winner-round {
+  text-align: center;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: .85rem;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}

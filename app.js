@@ -1,8 +1,8 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "tennisScoreProMatchV2";
-  const SETTINGS_KEY = "tennisScoreProSettingsV2";
+  const STORAGE_KEY = "tennisScoreProMatchV3";
+  const SETTINGS_KEY = "tennisScoreProSettingsV3";
   const $ = (id) => document.getElementById(id);
   const other = (p) => p === "p1" ? "p2" : "p1";
   const clone = (obj) => JSON.parse(JSON.stringify(obj));
@@ -28,7 +28,10 @@
     const now = Date.now();
     const firstServer = settings.firstServer === "p2" ? "p2" : "p1";
     return {
-      version: 2,
+      version: 3,
+      tournament: cleanName(settings.tournament, "TORNEO"),
+      round: settings.round || "Primera ronda",
+      matchDate: new Date(now).toISOString(),
       players: {
         p1: cleanName(settings.p1, "JUGADOR 1"),
         p2: cleanName(settings.p2, "RIVAL")
@@ -62,6 +65,8 @@
   function saveSettings() {
     if (!match) return;
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      tournament: match.tournament,
+      round: match.round,
       p1: match.players.p1,
       p2: match.players.p2,
       firstServer: match.firstServer
@@ -89,6 +94,8 @@
     try {
       const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
       if (!s) return;
+      $("tournamentInput").value = s.tournament || "";
+      $("roundInput").value = s.round || "Primera ronda";
       $("player1Input").value = s.p1 || "";
       $("player2Input").value = s.p2 || "";
       const radio = document.querySelector(`input[name="firstServer"][value="${s.firstServer || "p1"}"]`);
@@ -238,6 +245,7 @@
           const setP2 = player === "p2" ? 7 : 6;
           finishSet(player, setP1, setP2, true);
         } else {
+          match.setsWon[player] += 1;
           finishMatch(player);
         }
       } else {
@@ -302,6 +310,8 @@
   function render() {
     if (!match) return;
 
+    $("matchTournament").textContent = match.tournament;
+    $("matchRound").textContent = match.round;
     $("nameP1").textContent = match.players.p1;
     $("nameP2").textContent = match.players.p2;
     $("tableP1").textContent = match.players.p1;
@@ -394,6 +404,8 @@
     showView("winner");
     if (!match || !match.winner) return;
 
+    $("winnerTournament").textContent = match.tournament;
+    $("winnerRound").textContent = match.round;
     $("winnerName").textContent = match.players[match.winner];
     $("winnerScore").textContent = scoreSummaryString() || `${match.players.p1} vs ${match.players.p2}`;
     $("winnerTotalTime").textContent = formatDuration(elapsedMs());
@@ -572,82 +584,189 @@
 
   function drawSummaryCanvas() {
     if (!match || !match.winner) return;
+
     const canvas = $("summaryCanvas");
     const ctx = canvas.getContext("2d");
     const w = canvas.width;
     const h = canvas.height;
 
-    const gradient = ctx.createLinearGradient(0, 0, 0, h);
-    gradient.addColorStop(0, "#13233b");
-    gradient.addColorStop(0.55, "#0d1625");
-    gradient.addColorStop(1, "#09111c");
-    ctx.fillStyle = gradient;
+    const NAVY = "#09284A";
+    const DARK = "#16324B";
+    const GREEN = "#78B800";
+    const LIGHT = "#F7FAF8";
+    const LINE = "#D9E1E4";
+    const MUTED = "#667789";
+    const WHITE = "#FFFFFF";
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = LIGHT;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = "rgba(83,215,255,.10)";
-    ctx.beginPath(); ctx.arc(160, 160, 140, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(187,255,74,.10)";
-    ctx.beginPath(); ctx.arc(w - 160, 240, 190, 0, Math.PI * 2); ctx.fill();
-
-    function text(value, x, y, size, weight = 700, color = "#F5F8FF", align = "left") {
+    function text(value, x, y, size, weight = 700, color = DARK, align = "left") {
       ctx.fillStyle = color;
-      ctx.font = `${weight} ${size}px system-ui, -apple-system, Segoe UI, sans-serif`;
+      ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
       ctx.textAlign = align;
-      ctx.fillText(value, x, y);
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(String(value), x, y);
     }
 
-    function roundRect(x, y, ww, hh, rr, fill, stroke = null) {
+    function fitText(value, x, y, maxWidth, startSize, minSize, weight = 900, color = NAVY, align = "left") {
+      let size = startSize;
+      while (size > minSize) {
+        ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        if (ctx.measureText(String(value)).width <= maxWidth) break;
+        size -= 2;
+      }
+      text(value, x, y, size, weight, color, align);
+    }
+
+    function line(x1, y1, x2, y2, color = LINE, width = 2) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
       ctx.beginPath();
-      ctx.moveTo(x + rr, y);
-      ctx.arcTo(x + ww, y, x + ww, y + hh, rr);
-      ctx.arcTo(x + ww, y + hh, x, y + hh, rr);
-      ctx.arcTo(x, y + hh, x, y, rr);
-      ctx.arcTo(x, y, x + ww, y, rr);
-      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
     }
 
-    text("TENNIS SCORE PRO", 80, 90, 42, 900, "#53D7FF");
-    text("RESUMEN FINAL", 80, 138, 60, 950, "#F5F8FF");
+    function roundRect(x, y, ww, hh, rr, fill, stroke = null, strokeWidth = 2) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, ww, hh, rr);
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = strokeWidth;
+        ctx.stroke();
+      }
+    }
 
-    roundRect(60, 190, w - 120, 210, 34, "rgba(255,255,255,.05)", "rgba(255,255,255,.10)");
-    text("Ganador", 100, 255, 30, 800, "#9FB2D1");
-    text(match.players[match.winner], 100, 325, 72, 950, "#BBFF4A");
-    text(`Tiempo total ${formatDuration(elapsedMs())}`, w - 100, 325, 34, 900, "#F5F8FF", "right");
-
-    roundRect(60, 430, w - 120, 255, 34, "rgba(255,255,255,.04)", "rgba(255,255,255,.08)");
-    text("Marcador", 100, 488, 30, 800, "#9FB2D1");
+    function formatDate(iso) {
+      const d = iso ? new Date(iso) : new Date();
+      return new Intl.DateTimeFormat("es-GT", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+      }).format(d).toUpperCase().replace(".", "");
+    }
 
     const p1 = match.players.p1;
     const p2 = match.players.p2;
-    const scoreText = scoreSummaryString() || `${p1} vs ${p2}`;
-    text(`${p1}`, 100, 565, 40, 900, "#F5F8FF");
-    text(`${match.setsWon.p1}`, w - 120, 565, 44, 950, "#53D7FF", "right");
-    text(`${p2}`, 100, 630, 40, 900, "#F5F8FF");
-    text(`${match.setsWon.p2}`, w - 120, 630, 44, 950, "#BBFF4A", "right");
-    text(scoreText, 100, 675, 28, 700, "#C9D5EA");
+    const winner = match.players[match.winner];
 
-    roundRect(60, 720, w - 120, 510, 34, "rgba(255,255,255,.04)", "rgba(255,255,255,.08)");
-    text("Tiempos", 100, 780, 30, 800, "#9FB2D1");
+    // Header
+    text("TENNIS SCORE PRO", w / 2, 70, 26, 900, GREEN, "center");
+    fitText(match.tournament, w / 2, 140, w - 140, 66, 34, 950, NAVY, "center");
+    text("REPORTE DE PARTIDO", w / 2, 192, 34, 900, DARK, "center");
 
-    let y = 850;
-    match.completedSets.forEach((set, i) => {
-      text(`Set ${i + 1}`, 100, y, 34, 900, "#F5F8FF");
-      text(`${set.p1}-${set.p2}`, 420, y, 34, 900, "#F5F8FF");
-      text(formatDuration(set.durationMs), w - 110, y, 34, 800, "#C9D5EA", "right");
-      y += 78;
-    });
+    line(80, 225, w - 80, 225, NAVY, 3);
 
-    if (match.stbDurationMs !== null) {
-      text("STB", 100, y, 34, 900, "#F5F8FF");
-      text(`${match.tiePoints.p1}-${match.tiePoints.p2}`, 420, y, 34, 900, "#F5F8FF");
-      text(formatDuration(match.stbDurationMs), w - 110, y, 34, 800, "#C9D5EA", "right");
-      y += 78;
+    // Metadata
+    text("RONDA", 130, 270, 18, 800, MUTED, "center");
+    fitText(match.round.toUpperCase(), 130, 306, 220, 27, 18, 900, NAVY, "center");
+
+    line(w / 2, 250, w / 2, 320, LINE, 2);
+
+    text("FECHA", w - 130, 270, 18, 800, MUTED, "center");
+    text(formatDate(match.matchDate), w - 130, 306, 27, 900, NAVY, "center");
+
+    // Score table
+    const tx = 55, ty = 360, tw = w - 110, headerH = 72, rowH = 150;
+    roundRect(tx, ty, tw, headerH + rowH * 2, 18, WHITE, LINE, 2);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(tx, ty, tw, headerH, 18);
+    ctx.clip();
+    ctx.fillStyle = NAVY;
+    ctx.fillRect(tx, ty, tw, headerH);
+    ctx.restore();
+
+    const set1 = match.completedSets[0] || null;
+    const set2 = match.completedSets[1] || null;
+    const hasSTB = match.stbDurationMs !== null;
+
+    const colPlayer = tx + 28;
+    const colS1 = tx + tw * 0.52;
+    const colS2 = tx + tw * 0.68;
+    const colSTB = tx + tw * 0.84;
+    const colSets = tx + tw - 38;
+
+    text("JUGADORES", colPlayer, ty + 46, 20, 900, WHITE);
+    text("S1", colS1, ty + 46, 20, 900, WHITE, "center");
+    text("S2", colS2, ty + 46, 20, 900, WHITE, "center");
+    text("STB", colSTB, ty + 46, 20, 900, WHITE, "center");
+    text("SETS", colSets, ty + 46, 20, 900, WHITE, "right");
+
+    line(tx, ty + headerH + rowH, tx + tw, ty + headerH + rowH, LINE, 2);
+
+    const row1Y = ty + headerH + 88;
+    const row2Y = ty + headerH + rowH + 88;
+
+    fitText(p1, colPlayer, row1Y, tw * 0.40, 38, 24, 950, NAVY);
+    fitText(p2, colPlayer, row2Y, tw * 0.40, 38, 24, 950, NAVY);
+
+    text(set1 ? set1.p1 : "–", colS1, row1Y, 42, 950, NAVY, "center");
+    text(set1 ? set1.p2 : "–", colS1, row2Y, 42, 950, NAVY, "center");
+
+    text(set2 ? set2.p1 : "–", colS2, row1Y, 42, 950, NAVY, "center");
+    text(set2 ? set2.p2 : "–", colS2, row2Y, 42, 950, NAVY, "center");
+
+    text(hasSTB ? match.tiePoints.p1 : "–", colSTB, row1Y, 42, 950, NAVY, "center");
+    text(hasSTB ? match.tiePoints.p2 : "–", colSTB, row2Y, 42, 950, NAVY, "center");
+
+    text(match.setsWon.p1, colSets, row1Y, 42, 950, match.winner === "p1" ? GREEN : NAVY, "right");
+    text(match.setsWon.p2, colSets, row2Y, 42, 950, match.winner === "p2" ? GREEN : NAVY, "right");
+
+    // Set duration block
+    const dy = 775, dh = 300;
+    roundRect(tx, dy, tw, dh, 18, WHITE, LINE, 2);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(tx, dy, tw, 66, 18);
+    ctx.clip();
+    ctx.fillStyle = NAVY;
+    ctx.fillRect(tx, dy, tw, 66);
+    ctx.restore();
+
+    text("DURACIÓN DE CADA SET", w / 2, dy + 43, 21, 900, WHITE, "center");
+
+    const segmentLabels = ["SET 1", "SET 2", "STB"];
+    const segmentTimes = [
+      set1 ? formatDuration(set1.durationMs) : "–",
+      set2 ? formatDuration(set2.durationMs) : "–",
+      hasSTB ? formatDuration(match.stbDurationMs) : "–"
+    ];
+    const segmentScores = [
+      set1 ? `${set1.p1}-${set1.p2}` : "–",
+      set2 ? `${set2.p1}-${set2.p2}` : "–",
+      hasSTB ? `${match.tiePoints.p1}-${match.tiePoints.p2}` : "–"
+    ];
+
+    const segW = tw / 3;
+    for (let i = 0; i < 3; i++) {
+      const cx = tx + segW * i + segW / 2;
+      if (i > 0) line(tx + segW * i, dy + 88, tx + segW * i, dy + dh - 28, LINE, 2);
+      text(segmentLabels[i], cx, dy + 124, 18, 850, MUTED, "center");
+      text(segmentScores[i], cx, dy + 178, 32, 950, NAVY, "center");
+      text(segmentTimes[i], cx, dy + 224, 24, 850, DARK, "center");
     }
 
-    text("Total", 100, 1170, 38, 950, "#BBFF4A");
-    text(formatDuration(elapsedMs()), w - 110, 1170, 38, 950, "#BBFF4A", "right");
-    text("Generado por Tennis Score Pro", w / 2, 1290, 26, 700, "#7E90AA", "center");
+    // Final summary
+    const fy = 1115, fh = 165;
+    roundRect(tx, fy, tw, fh, 18, WHITE, LINE, 2);
+    line(w / 2, fy + 28, w / 2, fy + fh - 28, LINE, 2);
+
+    text("TIEMPO TOTAL", tx + tw * 0.25, fy + 53, 18, 850, MUTED, "center");
+    text(formatDuration(elapsedMs()), tx + tw * 0.25, fy + 112, 38, 950, NAVY, "center");
+
+    text("GANADOR", tx + tw * 0.75, fy + 53, 18, 850, MUTED, "center");
+    fitText(winner, tx + tw * 0.75, fy + 112, tw * 0.40, 38, 22, 950, GREEN, "center");
+
+    text("Tennis Score Pro", w / 2, h - 30, 17, 700, MUTED, "center");
   }
 
   function downloadSummaryImage() {
@@ -656,7 +775,7 @@
     const link = document.createElement("a");
     const p1 = match ? match.players.p1 : "P1";
     const p2 = match ? match.players.p2 : "P2";
-    link.download = `tennis-score-${p1}-${p2}.png`;
+    link.download = `${match.tournament}-${match.round}-${p1}-vs-${p2}.png`.replace(/[^a-z0-9._-]+/gi, "-");
     link.href = canvas.toDataURL("image/png");
     link.click();
   }
@@ -665,6 +784,8 @@
     event.preventDefault();
     const firstServer = document.querySelector('input[name="firstServer"]:checked')?.value || "p1";
     match = newMatch({
+      tournament: $("tournamentInput").value,
+      round: $("roundInput").value,
       p1: $("player1Input").value,
       p2: $("player2Input").value,
       firstServer
