@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f18">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Tennis Score Pro</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section id="setupView" class="view">
+      <div class="hero">
+        <div class="hero-ball">🎾</div>
+        <div>
+          <h1>Tennis Score Pro</h1>
+          <p>Marcador con Redmi Watch 3, tiempos y resumen final</p>
+        </div>
+      </div>
+
+      <form id="setupForm" class="panel setup-card">
+        <div class="section-title">Configuración del partido</div>
+
+        <label class="field">
+          <span>Apellido jugador 1</span>
+          <input id="player1Input" maxlength="18" autocomplete="off" placeholder="FERNANDEZ" required>
+        </label>
+
+        <label class="field">
+          <span>Apellido jugador 2</span>
+          <input id="player2Input" maxlength="18" autocomplete="off" placeholder="RIVAL" required>
+        </label>
+
+        <fieldset class="field-group">
+          <legend>Primer servicio</legend>
+          <label class="radio-row"><input type="radio" name="firstServer" value="p1" checked> Jugador 1</label>
+          <label class="radio-row"><input type="radio" name="firstServer" value="p2"> Jugador 2</label>
+        </fieldset>
+
+        <div class="rules">
+          <div class="section-title">Reglas</div>
+          <ul>
+            <li>Pressure point / No-Ad</li>
+            <li>Set a 6 games con diferencia de 2</li>
+            <li>6-6: Tie-break a 7 con diferencia de 2</li>
+            <li>1-1 en sets: Super Tie-Break a 10 con diferencia de 2</li>
+          </ul>
+        </div>
+
+        <button class="primary" type="submit">INICIAR PARTIDO</button>
+      </form>
+    </section>
+
+    <section id="matchView" class="view hidden">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">PARTIDO EN CURSO</div>
+          <div id="phaseLabel" class="phase-label">SET 1</div>
+        </div>
+        <button id="menuBtn" class="icon-btn" type="button" aria-label="Opciones">⋮</button>
+      </header>
+
+      <section class="stats-grid">
+        <div class="panel stat-card accent">
+          <div class="stat-label">Tiempo total</div>
+          <div id="totalTime" class="stat-value">00:00</div>
+        </div>
+        <div class="panel stat-card">
+          <div id="currentTimeLabel" class="stat-label">Tiempo set actual</div>
+          <div id="currentSetTime" class="stat-value">00:00</div>
+        </div>
+      </section>
+
+      <section class="panel sets-panel">
+        <div class="section-title">Resumen</div>
+        <div class="score-table">
+          <div class="score-row score-head">
+            <div></div>
+            <div>SETS</div>
+            <div>S1</div>
+            <div>S2</div>
+            <div>ACT</div>
+          </div>
+          <div class="score-row">
+            <div id="tableP1" class="table-name">P1</div>
+            <div id="setsP1">0</div>
+            <div id="s1P1">–</div>
+            <div id="s2P1">–</div>
+            <div id="gamesP1">0</div>
+          </div>
+          <div class="score-row">
+            <div id="tableP2" class="table-name">P2</div>
+            <div id="setsP2">0</div>
+            <div id="s1P2">–</div>
+            <div id="s2P2">–</div>
+            <div id="gamesP2">0</div>
+          </div>
+        </div>
+      </section>
+
+      <div id="specialBanner" class="special-banner hidden"></div>
+
+      <section class="players-grid">
+        <button id="pointP1" class="player-card player-one" type="button">
+          <div class="player-top">
+            <div class="name-line">
+              <span id="serveP1" class="serve-dot hidden">●</span>
+              <span id="nameP1" class="player-name">P1</span>
+            </div>
+            <div class="mini-tag">+ PUNTO</div>
+          </div>
+          <div id="pointValueP1" class="point-value">0</div>
+          <div class="sub-score">
+            <span>Games:</span>
+            <strong id="miniGamesP1">0</strong>
+          </div>
+        </button>
+
+        <button id="pointP2" class="player-card player-two" type="button">
+          <div class="player-top">
+            <div class="name-line">
+              <span id="serveP2" class="serve-dot hidden">●</span>
+              <span id="nameP2" class="player-name">P2</span>
+            </div>
+            <div class="mini-tag">+ PUNTO</div>
+          </div>
+          <div id="pointValueP2" class="point-value">0</div>
+          <div class="sub-score">
+            <span>Games:</span>
+            <strong id="miniGamesP2">0</strong>
+          </div>
+        </button>
+      </section>
+
+      <section class="panel timer-detail-card">
+        <div class="section-title">Tiempos por set</div>
+        <div id="setTimesList" class="set-times-list">
+          <div class="empty-small">Aún no termina ningún set.</div>
+        </div>
+      </section>
+
+      <section class="panel watch-panel">
+        <div class="watch-row">
+          <div>
+            <div class="eyebrow">REDMI WATCH 3</div>
+            <div id="watchStatus" class="watch-status">No activado</div>
+          </div>
+          <button id="activateWatch" class="watch-btn" type="button">ACTIVAR</button>
+        </div>
+        <div class="watch-help">
+          <span>⏮ Jugador 1</span>
+          <span>⏯ Undo</span>
+          <span>⏭ Jugador 2</span>
+        </div>
+      </section>
+
+      <div class="action-row">
+        <button id="undoBtn" class="secondary" type="button">↶ UNDO</button>
+        <button id="newMatchBtn" class="secondary danger" type="button">NUEVO PARTIDO</button>
+      </div>
+    </section>
+
+    <section id="winnerView" class="view hidden">
+      <div class="winner-card panel">
+        <div class="eyebrow">PARTIDO TERMINADO</div>
+        <div class="trophy">🏆</div>
+        <h2 id="winnerName">GANADOR</h2>
+        <div id="winnerScore" class="winner-score"></div>
+
+        <div class="winner-stats-grid">
+          <div class="winner-stat">
+            <div class="stat-label">Tiempo total</div>
+            <div id="winnerTotalTime" class="winner-stat-value">00:00</div>
+          </div>
+          <div class="winner-stat">
+            <div class="stat-label">Sets</div>
+            <div id="winnerSetsSummary" class="winner-stat-value">0-0</div>
+          </div>
+        </div>
+
+        <div class="summary-box">
+          <div class="section-title">Detalle final</div>
+          <div id="finalBreakdown" class="final-breakdown"></div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="summaryCanvas" width="1080" height="1350"></canvas>
+          <div class="canvas-caption">Vista previa de la imagen final</div>
+        </div>
+
+        <div class="winner-actions">
+          <button id="downloadImageBtn" class="primary" type="button">DESCARGAR IMAGEN FINAL</button>
+          <button id="winnerNewMatch" class="secondary" type="button">NUEVO PARTIDO</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="menuSheet" class="sheet hidden">
+      <button id="closeMenu" class="sheet-close" type="button">Cerrar</button>
+      <h3>Opciones</h3>
+      <button id="menuUndo" type="button">↶ Deshacer último punto</button>
+      <button id="menuWatch" type="button">⌚ Activar reloj</button>
+      <button id="menuExport" type="button">🖼 Generar imagen final</button>
+      <button id="menuNew" class="danger-text" type="button">Nuevo partido</button>
+    </div>
+    <div id="sheetBackdrop" class="backdrop hidden"></div>
+
+    <audio id="silentAudio" loop playsinline preload="auto" src="silent.wav"></audio>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

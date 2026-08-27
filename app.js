@@ -1,0 +1,712 @@
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "tennisScoreProMatchV2";
+  const SETTINGS_KEY = "tennisScoreProSettingsV2";
+  const $ = (id) => document.getElementById(id);
+  const other = (p) => p === "p1" ? "p2" : "p1";
+  const clone = (obj) => JSON.parse(JSON.stringify(obj));
+
+  const views = {
+    setup: $("setupView"),
+    match: $("matchView"),
+    winner: $("winnerView")
+  };
+
+  let match = null;
+  let history = [];
+  let watchActive = false;
+  let metadataTimer = null;
+  let liveTimer = null;
+
+  function cleanName(value, fallback) {
+    const text = (value || "").trim().toUpperCase().replace(/\s+/g, " ");
+    return text || fallback;
+  }
+
+  function newMatch(settings) {
+    const now = Date.now();
+    const firstServer = settings.firstServer === "p2" ? "p2" : "p1";
+    return {
+      version: 2,
+      players: {
+        p1: cleanName(settings.p1, "JUGADOR 1"),
+        p2: cleanName(settings.p2, "RIVAL")
+      },
+      firstServer,
+      server: firstServer,
+      startedAt: now,
+      finishedAt: null,
+      currentSegmentStartedAt: now,
+      setsWon: { p1: 0, p2: 0 },
+      completedSets: [],
+      stbDurationMs: null,
+      games: { p1: 0, p2: 0 },
+      points: { p1: 0, p2: 0 },
+      phase: "game",
+      tiePoints: { p1: 0, p2: 0 },
+      tieStartServer: null,
+      winner: null
+    };
+  }
+
+  function showView(name) {
+    Object.values(views).forEach(v => v.classList.add("hidden"));
+    views[name].classList.remove("hidden");
+  }
+
+  function saveMatch() {
+    if (match) localStorage.setItem(STORAGE_KEY, JSON.stringify(match));
+  }
+
+  function saveSettings() {
+    if (!match) return;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      p1: match.players.p1,
+      p2: match.players.p2,
+      firstServer: match.firstServer
+    }));
+  }
+
+  function loadSaved() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && saved.players && saved.phase) {
+        match = saved;
+        history = [];
+        if (match.phase === "finished") showWinner();
+        else {
+          showView("match");
+          render();
+        }
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function preloadSetup() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+      if (!s) return;
+      $("player1Input").value = s.p1 || "";
+      $("player2Input").value = s.p2 || "";
+      const radio = document.querySelector(`input[name="firstServer"][value="${s.firstServer || "p1"}"]`);
+      if (radio) radio.checked = true;
+    } catch (_) {}
+  }
+
+  function pushHistory() {
+    history.push(clone(match));
+    if (history.length > 400) history.shift();
+  }
+
+  function pointLabel(n) {
+    return ["0", "15", "30", "40"][Math.min(n, 3)] || "40";
+  }
+
+  function currentSetNumber() {
+    return Math.min(match.completedSets.length + 1, 2);
+  }
+
+  function isPressurePoint() {
+    return match.phase === "game" && match.points.p1 === 3 && match.points.p2 === 3;
+  }
+
+  function elapsedMs() {
+    return (match.finishedAt || Date.now()) - match.startedAt;
+  }
+
+  function currentSegmentElapsedMs() {
+    if (!match.currentSegmentStartedAt) return 0;
+    return (match.finishedAt || Date.now()) - match.currentSegmentStartedAt;
+  }
+
+  function formatDuration(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    return hrs > 0
+      ? `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+      : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateTieServer() {
+    const total = match.tiePoints.p1 + match.tiePoints.p2;
+    const start = match.tieStartServer;
+    if (!start) return;
+
+    if (total === 0) {
+      match.server = start;
+      return;
+    }
+
+    const block = Math.floor((total - 1) / 2);
+    match.server = block % 2 === 0 ? other(start) : start;
+  }
+
+  function winGame(player) {
+    match.games[player] += 1;
+    match.points = { p1: 0, p2: 0 };
+    match.server = other(match.server);
+
+    const mine = match.games[player];
+    const theirs = match.games[other(player)];
+
+    if (mine >= 6 && mine - theirs >= 2) {
+      finishSet(player, match.games.p1, match.games.p2, false);
+      return;
+    }
+
+    if (match.games.p1 === 6 && match.games.p2 === 6) {
+      match.phase = "tiebreak";
+      match.tiePoints = { p1: 0, p2: 0 };
+      match.tieStartServer = match.server;
+      updateTieServer();
+    }
+  }
+
+  function finishSet(player, p1Games, p2Games, fromTiebreak) {
+    const durationMs = currentSegmentElapsedMs();
+
+    match.completedSets.push({
+      p1: p1Games,
+      p2: p2Games,
+      tiebreak: fromTiebreak,
+      durationMs
+    });
+
+    match.setsWon[player] += 1;
+
+    if (fromTiebreak && match.tieStartServer) {
+      match.server = other(match.tieStartServer);
+    }
+
+    match.games = { p1: 0, p2: 0 };
+    match.points = { p1: 0, p2: 0 };
+    match.tiePoints = { p1: 0, p2: 0 };
+    match.tieStartServer = null;
+
+    if (match.setsWon[player] === 2) {
+      finishMatch(player);
+      return;
+    }
+
+    match.currentSegmentStartedAt = Date.now();
+
+    if (match.setsWon.p1 === 1 && match.setsWon.p2 === 1) {
+      match.phase = "stb";
+      match.tiePoints = { p1: 0, p2: 0 };
+      match.tieStartServer = match.server;
+      updateTieServer();
+      return;
+    }
+
+    match.phase = "game";
+  }
+
+  function finishMatch(player) {
+    if (match.phase === "stb") match.stbDurationMs = currentSegmentElapsedMs();
+    match.phase = "finished";
+    match.winner = player;
+    match.finishedAt = Date.now();
+    saveMatch();
+    showWinner();
+    scheduleMediaMetadataUpdate(true);
+  }
+
+  function addPoint(player) {
+    if (!match || match.phase === "finished") return;
+    pushHistory();
+
+    if (match.phase === "game") {
+      if (match.points[player] === 3) {
+        winGame(player);
+      } else {
+        match.points[player] += 1;
+      }
+    } else {
+      match.tiePoints[player] += 1;
+      const target = match.phase === "tiebreak" ? 7 : 10;
+      const mine = match.tiePoints[player];
+      const theirs = match.tiePoints[other(player)];
+
+      if (mine >= target && mine - theirs >= 2) {
+        if (match.phase === "tiebreak") {
+          const setP1 = player === "p1" ? 7 : 6;
+          const setP2 = player === "p2" ? 7 : 6;
+          finishSet(player, setP1, setP2, true);
+        } else {
+          finishMatch(player);
+        }
+      } else {
+        updateTieServer();
+      }
+    }
+
+    saveMatch();
+    if (match.phase !== "finished") render();
+    if (navigator.vibrate) navigator.vibrate(35);
+  }
+
+  function undo() {
+    if (!history.length) return;
+    match = history.pop();
+    saveMatch();
+
+    if (match.phase === "finished") showWinner();
+    else {
+      showView("match");
+      render();
+    }
+
+    if (navigator.vibrate) navigator.vibrate([25, 35, 25]);
+  }
+
+  function completedSetValue(player, index) {
+    const set = match.completedSets[index];
+    if (!set) return "–";
+    return set[player];
+  }
+
+  function currentScoreForTable(player) {
+    if (match.phase === "tiebreak" || match.phase === "stb") return match.tiePoints[player];
+    if (match.phase === "finished") return "–";
+    return match.games[player];
+  }
+
+  function renderTimersOnly() {
+    if (!match || match.phase === "finished") return;
+    $("totalTime").textContent = formatDuration(elapsedMs());
+    $("currentSetTime").textContent = formatDuration(currentSegmentElapsedMs());
+  }
+
+  function renderSetTimes() {
+    const list = $("setTimesList");
+    const items = [];
+
+    match.completedSets.forEach((set, i) => {
+      items.push(`<div class="set-time-item"><strong>Set ${i + 1}: ${set.p1}-${set.p2}</strong><span>${formatDuration(set.durationMs)}</span></div>`);
+    });
+
+    if (match.phase === "stb") {
+      items.push(`<div class="set-time-item"><strong>STB en curso</strong><span>${formatDuration(currentSegmentElapsedMs())}</span></div>`);
+    } else if (match.phase === "tiebreak" || match.phase === "game") {
+      items.push(`<div class="set-time-item"><strong>Set ${currentSetNumber()} en curso</strong><span>${formatDuration(currentSegmentElapsedMs())}</span></div>`);
+    }
+
+    list.innerHTML = items.length ? items.join("") : `<div class="empty-small">Aún no termina ningún set.</div>`;
+  }
+
+  function render() {
+    if (!match) return;
+
+    $("nameP1").textContent = match.players.p1;
+    $("nameP2").textContent = match.players.p2;
+    $("tableP1").textContent = match.players.p1;
+    $("tableP2").textContent = match.players.p2;
+
+    $("setsP1").textContent = match.setsWon.p1;
+    $("setsP2").textContent = match.setsWon.p2;
+    $("s1P1").textContent = completedSetValue("p1", 0);
+    $("s1P2").textContent = completedSetValue("p2", 0);
+    $("s2P1").textContent = completedSetValue("p1", 1);
+    $("s2P2").textContent = completedSetValue("p2", 1);
+
+    $("gamesP1").textContent = currentScoreForTable("p1");
+    $("gamesP2").textContent = currentScoreForTable("p2");
+    $("miniGamesP1").textContent = match.games.p1;
+    $("miniGamesP2").textContent = match.games.p2;
+
+    $("serveP1").classList.toggle("hidden", match.server !== "p1");
+    $("serveP2").classList.toggle("hidden", match.server !== "p2");
+
+    $("watchStatus").textContent = watchActive ? "Activo ✓" : "No activado";
+    $("watchStatus").classList.toggle("active", watchActive);
+    $("activateWatch").textContent = watchActive ? "ACTIVO" : "ACTIVAR";
+
+    const banner = $("specialBanner");
+
+    if (match.phase === "game") {
+      $("phaseLabel").textContent = `SET ${currentSetNumber()}`;
+      $("currentTimeLabel").textContent = "Tiempo set actual";
+      $("pointValueP1").textContent = pointLabel(match.points.p1);
+      $("pointValueP2").textContent = pointLabel(match.points.p2);
+
+      if (isPressurePoint()) {
+        banner.textContent = "PRESSURE POINT · EL PRÓXIMO PUNTO GANA EL GAME";
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+
+    if (match.phase === "tiebreak") {
+      $("phaseLabel").textContent = `SET ${currentSetNumber()} · TIE-BREAK`;
+      $("currentTimeLabel").textContent = "Tiempo tie-break";
+      $("pointValueP1").textContent = match.tiePoints.p1;
+      $("pointValueP2").textContent = match.tiePoints.p2;
+      banner.textContent = "TIE-BREAK · A 7 PUNTOS · DIFERENCIA DE 2";
+      banner.classList.remove("hidden");
+    }
+
+    if (match.phase === "stb") {
+      $("phaseLabel").textContent = "SUPER TIE-BREAK";
+      $("currentTimeLabel").textContent = "Tiempo STB";
+      $("pointValueP1").textContent = match.tiePoints.p1;
+      $("pointValueP2").textContent = match.tiePoints.p2;
+      banner.textContent = "STB · A 10 PUNTOS · DIFERENCIA DE 2";
+      banner.classList.remove("hidden");
+    }
+
+    $("totalTime").textContent = formatDuration(elapsedMs());
+    $("currentSetTime").textContent = formatDuration(currentSegmentElapsedMs());
+    renderSetTimes();
+    scheduleMediaMetadataUpdate();
+  }
+
+  function scoreSummaryString() {
+    const parts = match.completedSets.map(s => `${s.p1}-${s.p2}`);
+    if (match.stbDurationMs !== null) parts.push(`STB ${match.tiePoints.p1}-${match.tiePoints.p2}`);
+    return parts.join(" · ");
+  }
+
+  function setsSummary() {
+    return `${match.setsWon.p1}-${match.setsWon.p2}`;
+  }
+
+  function buildFinalBreakdownHTML() {
+    const lines = [];
+    match.completedSets.forEach((set, i) => {
+      lines.push(`<div class="final-line"><strong>Set ${i + 1}: ${match.players.p1} ${set.p1} - ${set.p2} ${match.players.p2}</strong><span>${formatDuration(set.durationMs)}</span></div>`);
+    });
+
+    if (match.stbDurationMs !== null) {
+      lines.push(`<div class="final-line"><strong>STB: ${match.players.p1} ${match.tiePoints.p1} - ${match.tiePoints.p2} ${match.players.p2}</strong><span>${formatDuration(match.stbDurationMs)}</span></div>`);
+    }
+
+    lines.push(`<div class="final-line"><strong>Tiempo total</strong><span>${formatDuration(elapsedMs())}</span></div>`);
+    return lines.join("");
+  }
+
+  function showWinner() {
+    showView("winner");
+    if (!match || !match.winner) return;
+
+    $("winnerName").textContent = match.players[match.winner];
+    $("winnerScore").textContent = scoreSummaryString() || `${match.players.p1} vs ${match.players.p2}`;
+    $("winnerTotalTime").textContent = formatDuration(elapsedMs());
+    $("winnerSetsSummary").textContent = setsSummary();
+    $("finalBreakdown").innerHTML = buildFinalBreakdownHTML();
+    drawSummaryCanvas();
+  }
+
+  function metadataText() {
+    if (!match) return { title: "Tennis Score Pro", artist: "Marcador" };
+    const p1 = match.players.p1;
+    const p2 = match.players.p2;
+    const sets = `${match.setsWon.p1}-${match.setsWon.p2}`;
+
+    if (match.phase === "game") {
+      return {
+        title: `${p1} ${pointLabel(match.points.p1)} - ${pointLabel(match.points.p2)} ${p2}`,
+        artist: `${isPressurePoint() ? "PRESSURE POINT · " : ""}Games ${match.games.p1}-${match.games.p2} · Sets ${sets}`,
+        album: `Serve: ${match.players[match.server]} · ${formatDuration(elapsedMs())}`
+      };
+    }
+
+    if (match.phase === "tiebreak") {
+      return {
+        title: `${p1} ${match.tiePoints.p1}-${match.tiePoints.p2} ${p2}`,
+        artist: `TIE-BREAK · Sets ${sets}`,
+        album: `Serve: ${match.players[match.server]} · ${formatDuration(elapsedMs())}`
+      };
+    }
+
+    if (match.phase === "stb") {
+      return {
+        title: `STB ${p1} ${match.tiePoints.p1}-${match.tiePoints.p2} ${p2}`,
+        artist: `Sets 1-1 · A 10`,
+        album: `Serve: ${match.players[match.server]} · ${formatDuration(elapsedMs())}`
+      };
+    }
+
+    return {
+      title: `Ganador: ${match.players[match.winner]}`,
+      artist: scoreSummaryString(),
+      album: `Tiempo total ${formatDuration(elapsedMs())}`
+    };
+  }
+
+  function updateMediaMetadata() {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      const m = metadataText();
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: m.title,
+        artist: m.artist,
+        album: m.album || "Tennis Score Pro",
+        artwork: [
+          { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png" }
+        ]
+      });
+    } catch (_) {}
+  }
+
+  function scheduleMediaMetadataUpdate(immediate = false) {
+    if (metadataTimer) clearTimeout(metadataTimer);
+    if (immediate) {
+      metadataTimer = null;
+      updateMediaMetadata();
+      return;
+    }
+    metadataTimer = setTimeout(() => {
+      metadataTimer = null;
+      updateMediaMetadata();
+    }, 650);
+  }
+
+  function ensureSilentAudioSource() {
+    const audio = $("silentAudio");
+    if (audio.dataset.ready === "1") return;
+
+    const seconds = 30;
+    const sampleRate = 8000;
+    const samples = seconds * sampleRate;
+    const dataSize = samples * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+
+    const write = (offset, text) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+
+    write(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    write(8, "WAVE");
+    write(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    write(36, "data");
+    view.setUint32(40, dataSize, true);
+
+    audio.src = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+    audio.dataset.ready = "1";
+  }
+
+  async function ensureAudioPlaying() {
+    const audio = $("silentAudio");
+    ensureSilentAudioSource();
+    await audio.play();
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+  }
+
+  function configureMediaSession() {
+    if (!("mediaSession" in navigator)) throw new Error("Media Session API no está disponible.");
+
+    navigator.mediaSession.setActionHandler("previoustrack", () => addPoint("p1"));
+    navigator.mediaSession.setActionHandler("nexttrack", () => addPoint("p2"));
+
+    const watchUndo = async () => {
+      undo();
+      try { await ensureAudioPlaying(); } catch (_) {}
+    };
+
+    navigator.mediaSession.setActionHandler("pause", watchUndo);
+    navigator.mediaSession.setActionHandler("play", watchUndo);
+
+    scheduleMediaMetadataUpdate(true);
+  }
+
+  async function activateWatch() {
+    try {
+      configureMediaSession();
+      await ensureAudioPlaying();
+      watchActive = true;
+      render();
+    } catch (error) {
+      watchActive = false;
+      render();
+      alert(`No se pudo activar el reloj:\n${error.message}`);
+    }
+  }
+
+  function confirmNewMatch() {
+    if (!match || confirm("¿Iniciar un nuevo partido? Se perderá el marcador actual.")) {
+      match = null;
+      history = [];
+      watchActive = false;
+      localStorage.removeItem(STORAGE_KEY);
+      closeMenu();
+      preloadSetup();
+      showView("setup");
+    }
+  }
+
+  function openMenu() {
+    $("menuSheet").classList.remove("hidden");
+    $("sheetBackdrop").classList.remove("hidden");
+  }
+
+  function closeMenu() {
+    $("menuSheet").classList.add("hidden");
+    $("sheetBackdrop").classList.add("hidden");
+  }
+
+  function ensureLiveTimer() {
+    if (liveTimer) clearInterval(liveTimer);
+    liveTimer = setInterval(() => {
+      if (!match) return;
+      if (match.phase === "finished") return;
+      renderTimersOnly();
+      renderSetTimes();
+    }, 1000);
+  }
+
+  function drawSummaryCanvas() {
+    if (!match || !match.winner) return;
+    const canvas = $("summaryCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, "#13233b");
+    gradient.addColorStop(0.55, "#0d1625");
+    gradient.addColorStop(1, "#09111c");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = "rgba(83,215,255,.10)";
+    ctx.beginPath(); ctx.arc(160, 160, 140, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(187,255,74,.10)";
+    ctx.beginPath(); ctx.arc(w - 160, 240, 190, 0, Math.PI * 2); ctx.fill();
+
+    function text(value, x, y, size, weight = 700, color = "#F5F8FF", align = "left") {
+      ctx.fillStyle = color;
+      ctx.font = `${weight} ${size}px system-ui, -apple-system, Segoe UI, sans-serif`;
+      ctx.textAlign = align;
+      ctx.fillText(value, x, y);
+    }
+
+    function roundRect(x, y, ww, hh, rr, fill, stroke = null) {
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + ww, y, x + ww, y + hh, rr);
+      ctx.arcTo(x + ww, y + hh, x, y + hh, rr);
+      ctx.arcTo(x, y + hh, x, y, rr);
+      ctx.arcTo(x, y, x + ww, y, rr);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+    }
+
+    text("TENNIS SCORE PRO", 80, 90, 42, 900, "#53D7FF");
+    text("RESUMEN FINAL", 80, 138, 60, 950, "#F5F8FF");
+
+    roundRect(60, 190, w - 120, 210, 34, "rgba(255,255,255,.05)", "rgba(255,255,255,.10)");
+    text("Ganador", 100, 255, 30, 800, "#9FB2D1");
+    text(match.players[match.winner], 100, 325, 72, 950, "#BBFF4A");
+    text(`Tiempo total ${formatDuration(elapsedMs())}`, w - 100, 325, 34, 900, "#F5F8FF", "right");
+
+    roundRect(60, 430, w - 120, 255, 34, "rgba(255,255,255,.04)", "rgba(255,255,255,.08)");
+    text("Marcador", 100, 488, 30, 800, "#9FB2D1");
+
+    const p1 = match.players.p1;
+    const p2 = match.players.p2;
+    const scoreText = scoreSummaryString() || `${p1} vs ${p2}`;
+    text(`${p1}`, 100, 565, 40, 900, "#F5F8FF");
+    text(`${match.setsWon.p1}`, w - 120, 565, 44, 950, "#53D7FF", "right");
+    text(`${p2}`, 100, 630, 40, 900, "#F5F8FF");
+    text(`${match.setsWon.p2}`, w - 120, 630, 44, 950, "#BBFF4A", "right");
+    text(scoreText, 100, 675, 28, 700, "#C9D5EA");
+
+    roundRect(60, 720, w - 120, 510, 34, "rgba(255,255,255,.04)", "rgba(255,255,255,.08)");
+    text("Tiempos", 100, 780, 30, 800, "#9FB2D1");
+
+    let y = 850;
+    match.completedSets.forEach((set, i) => {
+      text(`Set ${i + 1}`, 100, y, 34, 900, "#F5F8FF");
+      text(`${set.p1}-${set.p2}`, 420, y, 34, 900, "#F5F8FF");
+      text(formatDuration(set.durationMs), w - 110, y, 34, 800, "#C9D5EA", "right");
+      y += 78;
+    });
+
+    if (match.stbDurationMs !== null) {
+      text("STB", 100, y, 34, 900, "#F5F8FF");
+      text(`${match.tiePoints.p1}-${match.tiePoints.p2}`, 420, y, 34, 900, "#F5F8FF");
+      text(formatDuration(match.stbDurationMs), w - 110, y, 34, 800, "#C9D5EA", "right");
+      y += 78;
+    }
+
+    text("Total", 100, 1170, 38, 950, "#BBFF4A");
+    text(formatDuration(elapsedMs()), w - 110, 1170, 38, 950, "#BBFF4A", "right");
+    text("Generado por Tennis Score Pro", w / 2, 1290, 26, 700, "#7E90AA", "center");
+  }
+
+  function downloadSummaryImage() {
+    drawSummaryCanvas();
+    const canvas = $("summaryCanvas");
+    const link = document.createElement("a");
+    const p1 = match ? match.players.p1 : "P1";
+    const p2 = match ? match.players.p2 : "P2";
+    link.download = `tennis-score-${p1}-${p2}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }
+
+  $("setupForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const firstServer = document.querySelector('input[name="firstServer"]:checked')?.value || "p1";
+    match = newMatch({
+      p1: $("player1Input").value,
+      p2: $("player2Input").value,
+      firstServer
+    });
+    history = [];
+    saveMatch();
+    saveSettings();
+    showView("match");
+    render();
+    ensureLiveTimer();
+  });
+
+  $("pointP1").addEventListener("click", () => addPoint("p1"));
+  $("pointP2").addEventListener("click", () => addPoint("p2"));
+  $("undoBtn").addEventListener("click", undo);
+  $("activateWatch").addEventListener("click", activateWatch);
+  $("newMatchBtn").addEventListener("click", confirmNewMatch);
+  $("winnerNewMatch").addEventListener("click", confirmNewMatch);
+  $("downloadImageBtn").addEventListener("click", downloadSummaryImage);
+
+  $("menuBtn").addEventListener("click", openMenu);
+  $("closeMenu").addEventListener("click", closeMenu);
+  $("sheetBackdrop").addEventListener("click", closeMenu);
+  $("menuUndo").addEventListener("click", () => { undo(); closeMenu(); });
+  $("menuWatch").addEventListener("click", async () => { closeMenu(); await activateWatch(); });
+  $("menuExport").addEventListener("click", () => { closeMenu(); if (match && match.phase === "finished") downloadSummaryImage(); else alert("La imagen final se genera al terminar el partido."); });
+  $("menuNew").addEventListener("click", confirmNewMatch);
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && match) {
+      if (match.phase === "finished") showWinner();
+      else render();
+    }
+  });
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
+  preloadSetup();
+  if (!loadSaved()) showView("setup");
+  ensureLiveTimer();
+})();
