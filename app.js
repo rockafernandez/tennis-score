@@ -15,7 +15,45 @@
 
   let match = null;
   let history = [];
-  let watchActive = false;
+  let watchMessage = "Sin conectar";
+  const watchLink = new Watch4Link({
+    bluetooth: navigator.bluetooth,
+    onPoint: receiveWatchPoint,
+    onStatus: (message, connected) => {
+      watchMessage = message;
+      renderWatchStatus();
+    }
+  });
+
+  function renderWatchStatus() {
+    $("watchStatus").textContent = watchMessage;
+    $("watchStatus").classList.toggle("active", watchLink.connected);
+    $("activateWatch").textContent = watchLink.connected ? "DESCONECTAR" : "CONECTAR WATCH4";
+    $("activateWatch").disabled = watchLink.connecting;
+  }
+
+  function receiveWatchPoint(event) {
+    if (!match) return false;
+    if ((match.watchReceipts || []).includes(event.id)) return true;
+    if (document.hidden || match.phase === "finished") return false;
+    const previous = clone(match);
+    const previousHistory = history.slice();
+    try {
+      match.watchReceipts = [...(match.watchReceipts || []), event.id];
+      addPoint(event.player);
+      return true;
+    } catch (error) {
+      // A UI failure after persistence must not make a saved point look unaccepted.
+      try {
+        const persisted = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (persisted?.watchReceipts?.includes(event.id)) return true;
+      } catch (_) { /* Storage unavailable: restore the in-memory score below. */ }
+      match = previous;
+      history = previousHistory;
+      render();
+      throw error;
+    }
+  }
   let metadataTimer = null;
   let liveTimer = null;
 
@@ -260,7 +298,9 @@
 
   function undo() {
     if (!history.length) return;
+    const receipts = match.watchReceipts || [];
     match = history.pop();
+    match.watchReceipts = receipts; // Undo must not allow replaying an accepted BLE event.
     saveMatch();
 
     if (match.phase === "finished") showWinner();
@@ -332,9 +372,7 @@
     $("serveP1").classList.toggle("hidden", match.server !== "p1");
     $("serveP2").classList.toggle("hidden", match.server !== "p2");
 
-    $("watchStatus").textContent = watchActive ? "Activo ✓" : "No activado";
-    $("watchStatus").classList.toggle("active", watchActive);
-    $("activateWatch").textContent = watchActive ? "ACTIVO" : "ACTIVAR";
+    renderWatchStatus();
 
     const banner = $("specialBanner");
 
@@ -480,81 +518,16 @@
     }, 650);
   }
 
-  function ensureSilentAudioSource() {
-    const audio = $("silentAudio");
-    if (audio.dataset.ready === "1") return;
-
-    const seconds = 30;
-    const sampleRate = 8000;
-    const samples = seconds * sampleRate;
-    const dataSize = samples * 2;
-    const buffer = new ArrayBuffer(44 + dataSize);
-    const view = new DataView(buffer);
-
-    const write = (offset, text) => {
-      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
-    };
-
-    write(0, "RIFF");
-    view.setUint32(4, 36 + dataSize, true);
-    write(8, "WAVE");
-    write(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    write(36, "data");
-    view.setUint32(40, dataSize, true);
-
-    audio.src = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
-    audio.dataset.ready = "1";
-  }
-
-  async function ensureAudioPlaying() {
-    const audio = $("silentAudio");
-    ensureSilentAudioSource();
-    await audio.play();
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
-  }
-
-  function configureMediaSession() {
-    if (!("mediaSession" in navigator)) throw new Error("Media Session API no está disponible.");
-
-    navigator.mediaSession.setActionHandler("previoustrack", () => addPoint("p1"));
-    navigator.mediaSession.setActionHandler("nexttrack", () => addPoint("p2"));
-
-    const watchUndo = async () => {
-      undo();
-      try { await ensureAudioPlaying(); } catch (_) {}
-    };
-
-    navigator.mediaSession.setActionHandler("pause", watchUndo);
-    navigator.mediaSession.setActionHandler("play", watchUndo);
-
-    scheduleMediaMetadataUpdate(true);
-  }
-
   async function activateWatch() {
-    try {
-      configureMediaSession();
-      await ensureAudioPlaying();
-      watchActive = true;
-      render();
-    } catch (error) {
-      watchActive = false;
-      render();
-      alert(`No se pudo activar el reloj:\n${error.message}`);
-    }
+    await watchLink.connect();
+    renderWatchStatus();
   }
 
   function confirmNewMatch() {
     if (!match || confirm("¿Iniciar un nuevo partido? Se perderá el marcador actual.")) {
       match = null;
       history = [];
-      watchActive = false;
+      watchLink.disconnect();
       localStorage.removeItem(STORAGE_KEY);
       closeMenu();
       preloadSetup();
@@ -827,6 +800,7 @@
     });
   }
 
+  renderWatchStatus();
   preloadSetup();
   if (!loadSaved()) showView("setup");
   ensureLiveTimer();

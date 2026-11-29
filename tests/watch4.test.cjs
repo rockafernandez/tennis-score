@@ -1,0 +1,126 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { Watch4Link, decodeEvent } = require('../watch4.js');
+
+const bytes = text => new TextEncoder().encode(text);
+test('BLE packet parsing rejects malformed IDs and players', () => {
+  assert.deepEqual(decodeEvent(bytes('abcd12340001:p1')), { id: 'abcd12340001', player: 'p1' });
+  for (const text of ['abcd12340001:p3', 'p1', 'abcd12340001:p1\n', 'abcd1234000X:p1']) {
+    assert.equal(decodeEvent(bytes(text)), null);
+  }
+});
+test('receipt is sent after persistence; rejected and invalid inputs do not score', async () => {
+  const order = [];
+  const link = new Watch4Link({ onPoint: async event => { order.push('save:' + event.player); return true; }, onStatus() {} });
+  link.connected = true;
+  link.ack = { async writeValueWithResponse(value) { order.push(new TextDecoder().decode(value)); } };
+  await link.receive(bytes('abcd12340001:p2'));
+  assert.deepEqual(order, ['save:p2', 'A:abcd12340001']);
+  link.onPoint = () => false;
+  await link.receive(bytes('abcd12340002:p1'));
+  assert.equal(order.at(-1), 'N:abcd12340002');
+  const count = order.length;
+  await link.receive(bytes('malformed'));
+  assert.equal(order.length, count);
+  link.onPoint = () => { throw Error('storage failure'); };
+  await assert.rejects(link.receive(bytes('abcd12340003:p1')));
+  assert.equal(order.length, count);
+});
+test('unsupported browser and disconnect report truthful connection state', async () => {
+  const statuses = [];
+  const link = new Watch4Link({ onPoint() {}, onStatus: (...args) => statuses.push(args) });
+  await link.connect();
+  assert.match(statuses.at(-1)[0], /Chrome en Android/);
+  assert.equal(link.connected, false);
+  link.connected = true;
+  link.disconnect();
+  assert.equal(link.connected, false);
+});
+
+function app() {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, {
+      textContent: '', value: '', classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener() {}, style: {}, dataset: {},
+    });
+    return elements.get(id);
+  }
+  const storage = new Map();
+  const context = {
+    console, TextEncoder, TextDecoder, Watch4Link,
+    navigator: {}, location: { protocol: 'https:' },
+    document: { hidden: false, getElementById: element, addEventListener() {}, querySelector: () => null },
+    localStorage: { getItem: k => storage.get(k) || null, setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) },
+    setTimeout() { return 1; }, clearTimeout() {}, setInterval() { return 1; }, clearInterval() {},
+    window: { addEventListener() {} }, confirm: () => true,
+  };
+  vm.createContext(context);
+  let source = fs.readFileSync(require.resolve('../app.js'), 'utf8');
+  source = source.replace(/\}\)\(\);\s*$/, `globalThis.api = {
+    start() { match = newMatch({p1:'ME',p2:'RIVAL'}); history=[]; saveMatch(); },
+    point: receiveWatchPoint, addPoint, undo, state() { return JSON.parse(JSON.stringify(match)); },
+    finish() { match.phase='finished'; }, setHidden(v) { document.hidden=v; },
+    breakStorage() { localStorage.setItem=() => { throw Error('quota'); }; },
+    reload() { loadSaved(); }
+  }; })();`);
+  vm.runInContext(source, context);
+  context.api.start();
+  return context.api;
+}
+test('Watch4 points use existing tennis rules; duplicate receipts survive reload and undo', () => {
+  const a = app();
+  assert.equal(a.point({id:'abcd12340001', player:'p1'}), true);
+  assert.equal(a.state().points.p1, 1);
+  a.point({id:'abcd12340001', player:'p1'});
+  assert.equal(a.state().points.p1, 1);
+  a.undo();
+  assert.equal(a.state().points.p1, 0);
+  a.point({id:'abcd12340001', player:'p1'});
+  assert.equal(a.state().points.p1, 0);
+  a.reload();
+  a.point({id:'abcd12340001', player:'p1'});
+  assert.equal(a.state().points.p1, 0);
+  for (let i=2;i<=5;i++) a.point({id:`abcd1234${i.toString(16).padStart(4,'0')}`, player:'p1'});
+  assert.equal(a.state().games.p1, 1);
+  assert.equal(a.state().points.p1, 0);
+  a.point({id:'abcd12340006',player:'p2'});
+  assert.equal(a.state().points.p2,1);
+});
+test('hidden/finished matches reject new points, and failed persistence rolls back', () => {
+  const a=app();
+  a.setHidden(true);
+  assert.equal(a.point({id:'abcd12340001',player:'p1'}),false);
+  assert.equal(a.state().points.p1,0);
+  a.setHidden(false);
+  a.finish();
+  assert.equal(a.point({id:'abcd12340001',player:'p1'}),false);
+  const b=app();
+  b.breakStorage();
+  assert.throws(() => b.point({id:'abcd12340001',player:'p1'}));
+  assert.equal(b.state().points.p1,0);
+  assert.equal(b.state().watchReceipts,undefined);
+});
+test('No-Ad, sets, tie-break and super tie-break scoring remain intact', () => {
+  const a=app();
+  for(let i=0;i<3;i++){a.addPoint('p1');a.addPoint('p2');}
+  a.addPoint('p2');
+  assert.equal(a.state().games.p2,1); // No-Ad at 40-40
+  // Fresh match: 6-0 set then 0-6 set -> STB.
+  a.start();
+  for(let i=0;i<24;i++) a.addPoint('p1');
+  assert.equal(a.state().setsWon.p1,1);
+  for(let i=0;i<24;i++) a.addPoint('p2');
+  assert.equal(a.state().phase,'stb');
+  // Avoid summary canvas in this DOM-free test; test STB server and point updates.
+  for(let i=0;i<9;i++) a.addPoint('p1');
+  assert.equal(a.state().tiePoints.p1,9);
+  a.start();
+  for(let game=0;game<12;game++) for(let point=0;point<4;point++) a.addPoint(game%2 ? 'p2':'p1');
+  assert.equal(a.state().phase,'tiebreak');
+  for(let i=0;i<7;i++) a.addPoint('p1');
+  assert.equal(a.state().completedSets[0].p1,7);
+  assert.equal(a.state().completedSets[0].p2,6);
+});

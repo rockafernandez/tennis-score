@@ -18,7 +18,7 @@
         <div class="hero-ball">🎾</div>
         <div>
           <h1>Tennis Score Pro</h1>
-          <p>Marcador con Redmi Watch 3, tiempos y resumen final</p>
+          <p>Marcador con Galaxy Watch4, tiempos y resumen final</p>
         </div>
       </div>
 
@@ -163,16 +163,23 @@
       <section class="panel watch-panel">
         <div class="watch-row">
           <div>
-            <div class="eyebrow">REDMI WATCH 3</div>
-            <div id="watchStatus" class="watch-status">No activado</div>
+            <div class="eyebrow">SAMSUNG GALAXY WATCH4</div>
+            <div id="watchStatus" class="watch-status">Sin conectar</div>
           </div>
-          <button id="activateWatch" class="watch-btn" type="button">ACTIVAR</button>
+          <button id="activateWatch" class="watch-btn" type="button">CONECTAR WATCH4</button>
         </div>
         <div class="watch-help">
-          <span>⏮ Jugador 1</span>
-          <span>⏯ Undo</span>
-          <span>⏭ Jugador 2</span>
+          <span>Una pulsación: jugador 1 (tú)</span>
+          <span>Dos pulsaciones: jugador 2 (rival)</span>
         </div>
+        <p class="watch-instructions">En el reloj abre Tennis Button Test y toca <strong>Conectar página</strong>.
+          Aquí toca <strong>CONECTAR WATCH4</strong> y selecciona el reloj.
+          Usa Chrome en Android con Bluetooth y mantén ambas pantallas abiertas.
+          Una vibración confirma tu punto; dos confirman el del rival. Deshacer se hace aquí.</p>
+        <details class="watch-instructions"><summary>Actualizar la app del reloj</summary>
+          <p><a href="watch4-app/Tennis-Score-Watch4.apk" download>Descargar APK para Watch4</a>.
+          Instálala en el reloj desde el ordenador con Android Studio o ADB; no se instala en el teléfono.</p>
+        </details>
       </section>
 
       <div class="action-row">
@@ -227,9 +234,10 @@
     </div>
     <div id="sheetBackdrop" class="backdrop hidden"></div>
 
-    <audio id="silentAudio" loop playsinline preload="auto" src="silent.wav"></audio>
+
   </main>
 
+  <script src="watch4.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

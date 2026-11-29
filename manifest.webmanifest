@@ -1,7 +1,7 @@
 {
-  "name": "Tennis Score Pro v3",
+  "name": "Tennis Score Pro",
   "short_name": "Tennis Score",
-  "description": "Marcador de tenis con torneo, ronda, tiempos y reporte final",
+  "description": "Marcador de tenis con Galaxy Watch4, tiempos y reporte final",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0a0f18",

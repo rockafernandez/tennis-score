@@ -373,3 +373,10 @@ select:focus {
   text-transform: uppercase;
   letter-spacing: .1em;
 }
+
+/* Galaxy Watch4 connection */
+.watch-instructions { font-size: 1rem; line-height: 1.5; color: #b8c6d9; margin: 1rem 0 0; }
+.watch-status { overflow-wrap: anywhere; }
+.watch-row { flex-wrap: wrap; gap: 1rem; }
+.watch-help { flex-wrap: wrap; gap: .75rem; }
+.watch-btn:disabled { opacity: .6; cursor: wait; }
