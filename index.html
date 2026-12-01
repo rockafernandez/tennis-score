@@ -9,7 +9,7 @@
   <title>Tennis Score Pro</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <main class="app-shell">
@@ -81,7 +81,45 @@
         <button id="menuBtn" class="icon-btn" type="button" aria-label="Opciones">⋮</button>
       </header>
 
-      <section class="stats-grid">
+      <div id="specialBanner" class="special-banner hidden"></div>
+
+      <section class="scoreboard panel" aria-label="Marcador: puntos, games y sets">
+        <div class="scoreboard-players">
+          <button id="pointP1" class="score-player score-player-one" type="button" aria-describedby="scoreboardHint">
+            <span class="score-player-name">
+              <span id="serveP1" class="serve-dot hidden" aria-label="Al servicio">●</span>
+              <span id="nameP1">JUGADOR 1</span>
+            </span>
+            <span class="score-points"><span class="score-caption">Puntos</span><span id="pointValueP1" class="score-points-value">0</span></span>
+            <span class="score-small score-sets"><span class="score-caption">Sets</span><span id="setsP1">0</span></span>
+            <span class="score-small score-games"><span class="score-caption">Games</span><span id="gamesP1">0</span></span>
+            <span class="score-tap">+ PUNTO</span>
+          </button>
+          <button id="pointP2" class="score-player score-player-two" type="button" aria-describedby="scoreboardHint">
+            <span class="score-player-name">
+              <span id="serveP2" class="serve-dot hidden" aria-label="Al servicio">●</span>
+              <span id="nameP2">RIVAL</span>
+            </span>
+            <span class="score-points"><span class="score-caption">Puntos</span><span id="pointValueP2" class="score-points-value">0</span></span>
+            <span class="score-small score-sets"><span class="score-caption">Sets</span><span id="setsP2">0</span></span>
+            <span class="score-small score-games"><span class="score-caption">Games</span><span id="gamesP2">0</span></span>
+            <span class="score-tap">+ PUNTO</span>
+          </button>
+        </div>
+        <div class="scoreboard-history" aria-label="Resultado de sets anteriores">
+          <span class="history-title">Sets anteriores</span>
+          <span class="history-set"><span>Set 1</span><strong><span id="s1P1">–</span> · <span id="s1P2">–</span></strong></span>
+          <span class="history-set"><span>Set 2</span><strong><span id="s2P1">–</span> · <span id="s2P2">–</span></strong></span>
+        </div>
+      </section>
+      <p id="scoreboardHint" class="scoreboard-hint">Toca la mitad del jugador para sumar un punto. ● indica quién sirve.</p>
+
+      <div class="action-row scoreboard-actions">
+        <button id="undoBtn" class="secondary" type="button">↶ DESHACER</button>
+        <button id="newMatchBtn" class="secondary danger" type="button">NUEVO PARTIDO</button>
+      </div>
+
+      <section class="stats-grid score-timers" aria-label="Tiempos del partido">
         <div class="panel stat-card accent">
           <div class="stat-label">Tiempo total</div>
           <div id="totalTime" class="stat-value">00:00</div>
@@ -89,74 +127,6 @@
         <div class="panel stat-card">
           <div id="currentTimeLabel" class="stat-label">Tiempo set actual</div>
           <div id="currentSetTime" class="stat-value">00:00</div>
-        </div>
-      </section>
-
-      <section class="panel sets-panel">
-        <div class="section-title">Resumen</div>
-        <div class="score-table">
-          <div class="score-row score-head">
-            <div></div>
-            <div>SETS</div>
-            <div>S1</div>
-            <div>S2</div>
-            <div>ACT</div>
-          </div>
-          <div class="score-row">
-            <div id="tableP1" class="table-name">P1</div>
-            <div id="setsP1">0</div>
-            <div id="s1P1">–</div>
-            <div id="s2P1">–</div>
-            <div id="gamesP1">0</div>
-          </div>
-          <div class="score-row">
-            <div id="tableP2" class="table-name">P2</div>
-            <div id="setsP2">0</div>
-            <div id="s1P2">–</div>
-            <div id="s2P2">–</div>
-            <div id="gamesP2">0</div>
-          </div>
-        </div>
-      </section>
-
-      <div id="specialBanner" class="special-banner hidden"></div>
-
-      <section class="players-grid">
-        <button id="pointP1" class="player-card player-one" type="button">
-          <div class="player-top">
-            <div class="name-line">
-              <span id="serveP1" class="serve-dot hidden">●</span>
-              <span id="nameP1" class="player-name">P1</span>
-            </div>
-            <div class="mini-tag">+ PUNTO</div>
-          </div>
-          <div id="pointValueP1" class="point-value">0</div>
-          <div class="sub-score">
-            <span>Games:</span>
-            <strong id="miniGamesP1">0</strong>
-          </div>
-        </button>
-
-        <button id="pointP2" class="player-card player-two" type="button">
-          <div class="player-top">
-            <div class="name-line">
-              <span id="serveP2" class="serve-dot hidden">●</span>
-              <span id="nameP2" class="player-name">P2</span>
-            </div>
-            <div class="mini-tag">+ PUNTO</div>
-          </div>
-          <div id="pointValueP2" class="point-value">0</div>
-          <div class="sub-score">
-            <span>Games:</span>
-            <strong id="miniGamesP2">0</strong>
-          </div>
-        </button>
-      </section>
-
-      <section class="panel timer-detail-card">
-        <div class="section-title">Tiempos por set</div>
-        <div id="setTimesList" class="set-times-list">
-          <div class="empty-small">Aún no termina ningún set.</div>
         </div>
       </section>
 
@@ -182,10 +152,12 @@
         </details>
       </section>
 
-      <div class="action-row">
-        <button id="undoBtn" class="secondary" type="button">↶ UNDO</button>
-        <button id="newMatchBtn" class="secondary danger" type="button">NUEVO PARTIDO</button>
-      </div>
+      <details class="panel timer-detail-card score-time-details">
+        <summary class="section-title">Tiempos por set</summary>
+        <div id="setTimesList" class="set-times-list">
+          <div class="empty-small">Aún no termina ningún set.</div>
+        </div>
+      </details>
     </section>
 
     <section id="winnerView" class="view hidden">
@@ -238,6 +210,6 @@
   </main>
 
   <script src="watch4.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

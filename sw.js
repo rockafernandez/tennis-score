@@ -1,9 +1,9 @@
-const CACHE = "tennis-score-pro-watch4-v4";
+const CACHE = "tennis-score-pro-scoreboard-v5-final";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
+  "./styles.css?v=5",
+  "./app.js?v=5",
   "./watch4.js",
   "./manifest.webmanifest",
   "./silent.wav",

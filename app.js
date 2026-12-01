@@ -318,12 +318,6 @@
     return set[player];
   }
 
-  function currentScoreForTable(player) {
-    if (match.phase === "tiebreak" || match.phase === "stb") return match.tiePoints[player];
-    if (match.phase === "finished") return "–";
-    return match.games[player];
-  }
-
   function renderTimersOnly() {
     if (!match || match.phase === "finished") return;
     $("totalTime").textContent = formatDuration(elapsedMs());
@@ -354,8 +348,6 @@
     $("matchRound").textContent = match.round;
     $("nameP1").textContent = match.players.p1;
     $("nameP2").textContent = match.players.p2;
-    $("tableP1").textContent = match.players.p1;
-    $("tableP2").textContent = match.players.p2;
 
     $("setsP1").textContent = match.setsWon.p1;
     $("setsP2").textContent = match.setsWon.p2;
@@ -364,10 +356,10 @@
     $("s2P1").textContent = completedSetValue("p1", 1);
     $("s2P2").textContent = completedSetValue("p2", 1);
 
-    $("gamesP1").textContent = currentScoreForTable("p1");
-    $("gamesP2").textContent = currentScoreForTable("p2");
-    $("miniGamesP1").textContent = match.games.p1;
-    $("miniGamesP2").textContent = match.games.p2;
+    // Games stay at 6–6 during a tie-break; tie-break points have their own column.
+    // A deciding super tie-break has points and sets, but no games.
+    $("gamesP1").textContent = match.phase === "stb" ? "–" : match.games.p1;
+    $("gamesP2").textContent = match.phase === "stb" ? "–" : match.games.p2;
 
     $("serveP1").classList.toggle("hidden", match.server !== "p1");
     $("serveP2").classList.toggle("hidden", match.server !== "p2");
