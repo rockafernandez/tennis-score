@@ -1,8 +1,8 @@
-const CACHE = "tennis-score-pro-led-v7";
+const CACHE = "tennis-score-pro-tablet-v8";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=7",
+  "./styles.css?v=8",
   "./app.js?v=7",
   "./watch4.js",
   "./manifest.webmanifest",

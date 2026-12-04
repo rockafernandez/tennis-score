@@ -513,3 +513,80 @@ body.scoreboard-focus.scoreboard-led .led-clock { height: clamp(27px, 11dvh, 95p
   body.scoreboard-focus.scoreboard-led .led-row { min-height: clamp(56px, 15vw, 120px); }
   body.scoreboard-focus.scoreboard-led .led-value svg { height: clamp(24px, 9vw, 88px); }
 }
+
+/* Tablet and desktop scoreboards use the available height, not phone-sized caps. */
+@media (min-width: 700px) and (min-height: 520px) {
+  body.scoreboard-focus .score-player-name {
+    padding: clamp(56px, 8dvh, 84px) 12px clamp(12px, 2dvh, 24px);
+    font-size: clamp(1.6rem, 4vw, 4.5rem);
+  }
+  body.scoreboard-focus .score-player-name .serve-dot {
+    font-size: clamp(1rem, 2.5vw, 2.6rem);
+  }
+  body.scoreboard-focus .score-points-value {
+    font-size: clamp(6rem, min(24vw, 56dvh), 36rem);
+    line-height: .98;
+  }
+  body.scoreboard-focus .score-small > span:last-child {
+    font-size: clamp(2.5rem, min(10vw, 20dvh), 12rem);
+    line-height: 1;
+  }
+  body.scoreboard-focus .score-caption {
+    font-size: clamp(1rem, min(2.3vw, 4dvh), 2.5rem);
+  }
+
+  body.scoreboard-focus.scoreboard-led #matchView > .led-board {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 2.9fr);
+    align-content: stretch;
+    gap: clamp(10px, 2dvh, 24px);
+    padding: max(62px, calc(env(safe-area-inset-top) + 56px))
+      max(clamp(12px, 2vw, 32px), env(safe-area-inset-right))
+      max(clamp(12px, 2dvh, 26px), env(safe-area-inset-bottom))
+      max(clamp(12px, 2vw, 32px), env(safe-area-inset-left));
+  }
+  body.scoreboard-focus.scoreboard-led .led-clock-wrap {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    gap: clamp(4px, 1dvh, 12px);
+    font-size: clamp(.85rem, 1.9vw, 1.6rem);
+  }
+  body.scoreboard-focus.scoreboard-led .led-clock {
+    box-sizing: border-box;
+    width: min(68%, 56rem);
+    height: 100%;
+    min-height: 0;
+  }
+  body.scoreboard-focus.scoreboard-led .led-table {
+    grid-template-rows: auto repeat(2, minmax(0, 1fr));
+    gap: clamp(6px, 1.6dvh, 18px);
+    min-height: 0;
+  }
+  body.scoreboard-focus.scoreboard-led .led-head,
+  body.scoreboard-focus.scoreboard-led .led-row {
+    column-gap: clamp(5px, 1.25vw, 20px);
+  }
+  body.scoreboard-focus.scoreboard-led .led-head {
+    font-size: clamp(.8rem, min(1.9vw, 3dvh), 1.7rem);
+  }
+  body.scoreboard-focus.scoreboard-led .led-row { min-height: 0; }
+  body.scoreboard-focus.scoreboard-led .led-name {
+    font-size: clamp(1.25rem, min(4vw, 6dvh), 3.7rem);
+    line-height: 1.06;
+  }
+  body.scoreboard-focus.scoreboard-led .led-serving {
+    width: min(88%, 14dvh, 120px);
+  }
+  body.scoreboard-focus.scoreboard-led .led-value {
+    gap: 4%;
+    padding: clamp(3px, 1dvh, 12px) 2px;
+    min-height: 0;
+  }
+  body.scoreboard-focus.scoreboard-led .led-value svg {
+    min-height: 0;
+    width: 42%;
+    height: 100%;
+  }
+  body.scoreboard-focus.scoreboard-led .led-value svg:only-child {
+    width: 83%;
+  }
+}
