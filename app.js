@@ -91,7 +91,71 @@
     };
   }
 
+  let scoreboardFocused = false;
+  let nativeScoreboardFullscreen = false;
+  let scoreboardScrollY = 0;
+
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement;
+  }
+
+  function exitNativeFullscreen() {
+    if (fullscreenElement() !== views.match) return;
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit) {
+      try { Promise.resolve(exit.call(document)).catch(() => {}); } catch (_) { }
+    }
+  }
+
+  async function enterScoreboardFullscreen() {
+    if (!match || match.phase === "finished" || scoreboardFocused) return;
+    closeMenu();
+    scoreboardScrollY = window.scrollY || 0;
+    scoreboardFocused = true;
+    nativeScoreboardFullscreen = false;
+    document.body.classList.add("scoreboard-focus");
+    $("enterFullscreen").setAttribute("aria-pressed", "true");
+    $("exitFullscreen").focus({ preventScroll: true });
+    // Keep the same scoreboard DOM, match state and live BLE link in both modes.
+    const request = views.match.requestFullscreen || views.match.webkitRequestFullscreen;
+    if (request) {
+      try {
+        await request.call(views.match);
+        // An exit may have happened while the browser was asking for fullscreen.
+        if (!scoreboardFocused) exitNativeFullscreen();
+      } catch (_) { /* The viewport-filling CSS view remains available. */ }
+    }
+  }
+
+  function leaveScoreboardFullscreen(restoreFocus = true) {
+    if (!scoreboardFocused) return;
+    scoreboardFocused = false;
+    nativeScoreboardFullscreen = false;
+    document.body.classList.remove("scoreboard-focus");
+    $("enterFullscreen").setAttribute("aria-pressed", "false");
+    exitNativeFullscreen();
+    if (restoreFocus) {
+      $("enterFullscreen").focus({ preventScroll: true });
+      window.scrollTo(0, scoreboardScrollY);
+    }
+  }
+
+  function syncScoreboardFullscreen() {
+    if (fullscreenElement() === views.match) {
+      if (!scoreboardFocused) {
+        // WebKit can complete a void-returning request after the user pressed Salir.
+        exitNativeFullscreen();
+        return;
+      }
+      nativeScoreboardFullscreen = true;
+    } else if (scoreboardFocused && nativeScoreboardFullscreen) {
+      // Escape, browser UI, or the system Back action exited native fullscreen.
+      leaveScoreboardFullscreen();
+    }
+  }
+
   function showView(name) {
+    if (name !== "match") leaveScoreboardFullscreen(false);
     Object.values(views).forEach(v => v.classList.add("hidden"));
     views[name].classList.remove("hidden");
   }
@@ -761,6 +825,14 @@
     showView("match");
     render();
     ensureLiveTimer();
+  });
+
+  $("enterFullscreen").addEventListener("click", enterScoreboardFullscreen);
+  $("exitFullscreen").addEventListener("click", () => leaveScoreboardFullscreen());
+  document.addEventListener("fullscreenchange", syncScoreboardFullscreen);
+  document.addEventListener("webkitfullscreenchange", syncScoreboardFullscreen);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && scoreboardFocused) leaveScoreboardFullscreen();
   });
 
   $("pointP1").addEventListener("click", () => addPoint("p1"));

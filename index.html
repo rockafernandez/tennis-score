@@ -9,7 +9,7 @@
   <title>Tennis Score Pro</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <main class="app-shell">
@@ -78,8 +78,13 @@
           <div id="phaseLabel" class="phase-label">SET 1</div>
           <div id="matchRound" class="round-live">Primera ronda</div>
         </div>
-        <button id="menuBtn" class="icon-btn" type="button" aria-label="Opciones">⋮</button>
+        <div class="match-view-actions">
+          <button id="enterFullscreen" class="secondary fullscreen-entry" type="button" aria-pressed="false" aria-controls="matchView">Pantalla completa</button>
+          <button id="menuBtn" class="icon-btn" type="button" aria-label="Opciones">⋮</button>
+        </div>
       </header>
+
+      <button id="exitFullscreen" class="fullscreen-exit" type="button" aria-label="Salir de pantalla completa">Salir ⤢</button>
 
       <div id="specialBanner" class="special-banner hidden"></div>
 
@@ -210,6 +215,6 @@
   </main>
 
   <script src="watch4.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

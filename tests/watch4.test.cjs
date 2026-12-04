@@ -39,24 +39,48 @@ test('unsupported browser and disconnect report truthful connection state', asyn
   assert.equal(link.connected, false);
 });
 
-function app() {
+function app(fullscreenMode = "unsupported") {
+  const listeners = new Map();
+  let connectCalls = 0, disconnectCalls = 0;
+  const bodyClasses = new Set();
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
       textContent: '', value: '', classList: { add() {}, remove() {}, toggle() {} },
       addEventListener() {}, style: {}, dataset: {},
+      setAttribute(name, value) { this[name] = value; }, focus() {},
     });
     return elements.get(id);
   }
   const storage = new Map();
   const context = {
-    console, TextEncoder, TextDecoder, Watch4Link,
+    console, TextEncoder, TextDecoder,
+    Watch4Link: class extends Watch4Link {
+      connect() { connectCalls++; this.connected = true; }
+      disconnect() { disconnectCalls++; this.connected = false; }
+    },
     navigator: {}, location: { protocol: 'https:' },
-    document: { hidden: false, getElementById: element, addEventListener() {}, querySelector: () => null },
+    document: {
+      hidden: false, getElementById: element,
+      body: { classList: { add: name => bodyClasses.add(name), remove: name => bodyClasses.delete(name) } },
+      addEventListener: (name, callback) => listeners.set(name, callback), querySelector: () => null,
+    },
     localStorage: { getItem: k => storage.get(k) || null, setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) },
     setTimeout() { return 1; }, clearTimeout() {}, setInterval() { return 1; }, clearInterval() {},
-    window: { addEventListener() {} }, confirm: () => true,
+    window: { addEventListener() {}, scrollY: 123, scrollTo() {} }, confirm: () => true,
   };
+  if (fullscreenMode === "native") {
+    element('matchView').requestFullscreen = async () => {
+      context.document.fullscreenElement = element('matchView');
+      listeners.get('fullscreenchange')();
+    };
+    context.document.exitFullscreen = async () => {
+      context.document.fullscreenElement = null;
+      listeners.get('fullscreenchange')();
+    };
+  } else if (fullscreenMode === "denied") {
+    element('matchView').requestFullscreen = async () => { throw Error('not allowed'); };
+  }
   vm.createContext(context);
   let source = fs.readFileSync(require.resolve('../app.js'), 'utf8');
   source = source.replace(/\}\)\(\);\s*$/, `globalThis.api = {
@@ -64,10 +88,26 @@ function app() {
     point: receiveWatchPoint, addPoint, undo, state() { return JSON.parse(JSON.stringify(match)); },
     finish() { match.phase='finished'; }, setHidden(v) { document.hidden=v; },
     breakStorage() { localStorage.setItem=() => { throw Error('quota'); }; },
-    reload() { loadSaved(); }
+    reload() { loadSaved(); },
+    enter: enterScoreboardFullscreen, leave: leaveScoreboardFullscreen,
+    show: showView, connect: activateWatch,
+    focused() { return scoreboardFocused; },
+    link() { return watchLink; }
   }; })();`);
   vm.runInContext(source, context);
   context.api.start();
+  context.api.nativeLateEnter = () => {
+    context.document.fullscreenElement = element('matchView');
+    listeners.get('fullscreenchange')();
+  };
+  context.api.nativeExit = () => {
+    context.document.fullscreenElement = null;
+    listeners.get('fullscreenchange')();
+  };
+  context.api.escape = () => listeners.get('keydown')({ key: 'Escape' });
+  context.api.modeClass = () => bodyClasses.has('scoreboard-focus');
+  context.api.connectionCalls = () => ({ connectCalls, disconnectCalls });
+  context.api.nativeElement = () => context.document.fullscreenElement;
   return context.api;
 }
 test('Watch4 points use existing tennis rules; duplicate receipts survive reload and undo', () => {
@@ -123,4 +163,62 @@ test('No-Ad, sets, tie-break and super tie-break scoring remain intact', () => {
   for(let i=0;i<7;i++) a.addPoint('p1');
   assert.equal(a.state().completedSets[0].p1,7);
   assert.equal(a.state().completedSets[0].p2,6);
+});
+
+for (const mode of ['native', 'unsupported', 'denied']) {
+  test(`fullscreen ${mode}: points, saved match and BLE link survive entering/leaving`, async () => {
+    const a = app(mode);
+    await a.connect();
+    const link = a.link();
+    const started = a.state().startedAt;
+    await a.enter();
+    assert.equal(a.focused(), true);
+    assert.equal(a.modeClass(), true);
+    if (mode === 'native') assert.ok(a.nativeElement());
+    a.addPoint('p1');
+    assert.equal(a.point({ id:'abcd12340001', player:'p2' }), true);
+    a.leave();
+    assert.equal(a.focused(), false);
+    assert.equal(a.modeClass(), false);
+    assert.equal(a.state().points.p1, 1);
+    assert.equal(a.state().points.p2, 1);
+    assert.equal(a.state().startedAt, started);
+    assert.equal(a.link(), link);
+    assert.equal(link.connected, true);
+    assert.deepEqual(a.connectionCalls(), { connectCalls:1, disconnectCalls:0 });
+    a.reload();
+    assert.equal(a.state().points.p1, 1);
+    assert.equal(a.state().points.p2, 1);
+    await a.enter();
+    a.escape();
+    assert.equal(a.focused(), false);
+    assert.equal(a.modeClass(), false);
+  });
+}
+test('system exit and leaving the match clear fullscreen without disconnecting BLE', async () => {
+  const a = app('native');
+  await a.connect();
+  await a.enter();
+  a.nativeExit();
+  assert.equal(a.focused(),false);
+  assert.equal(a.modeClass(),false);
+  await a.enter();
+  a.show('winner');
+  assert.equal(a.focused(),false);
+  assert.equal(a.modeClass(),false);
+  assert.equal(a.link().connected,true);
+  assert.deepEqual(a.connectionCalls(),{ connectCalls:1, disconnectCalls:0 });
+  a.finish();
+  await a.enter();
+  assert.equal(a.focused(),false);
+});
+
+test('late native fullscreen completion cannot reopen an already closed scoreboard view', async () => {
+  const a = app('native');
+  await a.enter();
+  a.leave();
+  a.nativeLateEnter();
+  assert.equal(a.focused(), false);
+  assert.equal(a.modeClass(), false);
+  assert.equal(a.nativeElement(), null);
 });
