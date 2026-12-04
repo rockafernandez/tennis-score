@@ -382,10 +382,79 @@
     return set[player];
   }
 
+  const LAYOUT_KEY = "tennisScoreProLayout";
+  let ledSelected = false;
+  try { ledSelected = localStorage.getItem(LAYOUT_KEY) === "led"; } catch (_) {}
+  const ledSegments = [
+    "4,1 20,1 23,4 20,7 4,7 1,4", "20,8 23,5 26,8 26,21 23,24 20,21",
+    "20,29 23,26 26,29 26,42 23,45 20,42", "4,43 20,43 23,46 20,49 4,49 1,46",
+    "0,29 3,26 6,29 6,42 3,45 0,42", "0,8 3,5 6,8 6,21 3,24 0,21",
+    "4,22 20,22 23,25 20,28 4,28 1,25"
+  ];
+  const ledGlyphs = {
+    0:"012345", 1:"12", 2:"01643", 3:"01236", 4:"5612",
+    5:"05623", 6:"056234", 7:"012", 8:"0123456", 9:"012356", "–":"6"
+  };
+
+  function showDigits(id, value) {
+    const el = $(id);
+    const chars = String(value).replace(/[^0-9:–]/g, "–");
+    if (el.dataset.value === chars) return;
+    el.dataset.value = chars;
+    el.setAttribute("aria-label", chars);
+    el.innerHTML = [...chars].map(char => char === ":"
+      ? '<svg class="led-colon" viewBox="0 0 9 50" aria-hidden="true"><circle cx="4.5" cy="17" r="2.5"/><circle cx="4.5" cy="33" r="2.5"/></svg>'
+      : '<svg viewBox="0 0 26 50" aria-hidden="true">' + ledSegments.map((segment, index) =>
+        '<polygon points="' + segment + '" opacity="' + (ledGlyphs[char].includes(String(index)) ? "1" : ".10") + '"/>'
+      ).join("") + "</svg>").join("");
+  }
+
+  function renderLedClock() {
+    const seconds = Math.floor(elapsedMs() / 1000);
+    showDigits("ledClock", [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(value => String(value).padStart(2, "0")).join(":"));
+  }
+
+  function renderLedBoard() {
+    if (!match || !ledSelected) return;
+    const stb = match.phase === "stb";
+    $("ledThirdHeader").textContent = stb ? "STB" : "SET 3";
+    for (const n of [1, 2]) {
+      const player = "p" + n;
+      const serving = match.server === player;
+      const point = stb ? "–" : match.phase === "tiebreak" ? match.tiePoints[player] : pointLabel(match.points[player]);
+      const sets = [0, 1, 2].map(index => {
+        if (stb && index === 2) return match.tiePoints[player];
+        return match.completedSets[index]?.[player] ??
+          (!stb && index === match.completedSets.length ? match.games[player] : "–");
+      });
+      $("ledName" + n).textContent = match.players[player];
+      $("ledServe" + n).classList.toggle("is-serving", serving);
+      $("ledP" + n).setAttribute("aria-label", match.players[player] + (serving ? ", al saque" : "") +
+        ", puntos " + point + ", sets " + sets.join(", ") + ". Sumar punto");
+      showDigits("ledPoint" + n, point);
+      sets.forEach((value, index) => showDigits("ledSet" + n + "-" + (index + 1), value));
+    }
+    renderLedClock();
+  }
+
+  function applyLayout(useLed, save = true) {
+    ledSelected = useLed;
+    if (useLed) document.body.classList.add("scoreboard-led");
+    else document.body.classList.remove("scoreboard-led");
+    $("layoutClassic").setAttribute("aria-pressed", String(!useLed));
+    $("layoutLed").setAttribute("aria-pressed", String(useLed));
+    if (save) {
+      try { localStorage.setItem(LAYOUT_KEY, useLed ? "led" : "classic"); } catch (_) {}
+    }
+    renderLedBoard();
+  }
+
   function renderTimersOnly() {
     if (!match || match.phase === "finished") return;
     $("totalTime").textContent = formatDuration(elapsedMs());
     $("currentSetTime").textContent = formatDuration(currentSegmentElapsedMs());
+    if (ledSelected) renderLedClock();
   }
 
   function renderSetTimes() {
@@ -467,6 +536,7 @@
     $("totalTime").textContent = formatDuration(elapsedMs());
     $("currentSetTime").textContent = formatDuration(currentSegmentElapsedMs());
     renderSetTimes();
+    renderLedBoard();
     scheduleMediaMetadataUpdate();
   }
 
@@ -835,6 +905,11 @@
     if (event.key === "Escape" && scoreboardFocused) leaveScoreboardFullscreen();
   });
 
+  $("layoutClassic").addEventListener("click", () => applyLayout(false));
+  $("layoutLed").addEventListener("click", () => applyLayout(true));
+  $("ledP1").addEventListener("click", () => addPoint("p1"));
+  $("ledP2").addEventListener("click", () => addPoint("p2"));
+
   $("pointP1").addEventListener("click", () => addPoint("p1"));
   $("pointP2").addEventListener("click", () => addPoint("p2"));
   $("undoBtn").addEventListener("click", undo);
@@ -864,6 +939,7 @@
     });
   }
 
+  applyLayout(ledSelected, false);
   renderWatchStatus();
   preloadSetup();
   if (!loadSaved()) showView("setup");

@@ -9,7 +9,7 @@
   <title>Tennis Score Pro</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <main class="app-shell">
@@ -87,6 +87,36 @@
       <button id="exitFullscreen" class="fullscreen-exit" type="button" aria-label="Salir de pantalla completa">Salir ⤢</button>
 
       <div id="specialBanner" class="special-banner hidden"></div>
+
+      <div class="score-layout-bar" role="group" aria-label="Diseño del marcador">
+        <button type="button" id="layoutClassic" aria-pressed="true">Clásico</button>
+        <button type="button" id="layoutLed" aria-pressed="false">LED</button>
+      </div>
+
+      <section class="led-board" aria-label="Marcador LED">
+        <div class="led-clock-wrap"><span>TIEMPO DE PARTIDO</span><div id="ledClock" class="led-clock led-red" role="timer"></div></div>
+        <div class="led-table">
+          <div class="led-head" aria-hidden="true">
+            <span>JUGADOR</span><span>SAQUE</span><span>GAME</span><span>SET 1</span><span>SET 2</span><span id="ledThirdHeader">SET 3</span>
+          </div>
+          <button type="button" id="ledP1" class="led-row">
+            <span class="led-name" id="ledName1">JUGADOR 1</span>
+            <span class="led-serving"><span class="led-dot" id="ledServe1"></span></span>
+            <span class="led-value led-red" id="ledPoint1"></span>
+            <span class="led-value" id="ledSet1-1"></span>
+            <span class="led-value" id="ledSet1-2"></span>
+            <span class="led-value" id="ledSet1-3"></span>
+          </button>
+          <button type="button" id="ledP2" class="led-row">
+            <span class="led-name" id="ledName2">JUGADOR 2</span>
+            <span class="led-serving"><span class="led-dot" id="ledServe2"></span></span>
+            <span class="led-value led-red" id="ledPoint2"></span>
+            <span class="led-value" id="ledSet2-1"></span>
+            <span class="led-value" id="ledSet2-2"></span>
+            <span class="led-value" id="ledSet2-3"></span>
+          </button>
+        </div>
+      </section>
 
       <section class="scoreboard panel" aria-label="Marcador: puntos, games y sets">
         <div class="scoreboard-players">
@@ -215,6 +245,6 @@
   </main>
 
   <script src="watch4.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

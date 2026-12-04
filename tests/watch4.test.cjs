@@ -91,6 +91,7 @@ function app(fullscreenMode = "unsupported") {
     reload() { loadSaved(); },
     enter: enterScoreboardFullscreen, leave: leaveScoreboardFullscreen,
     show: showView, connect: activateWatch,
+    layout: applyLayout, render, setPhase(phase) { match.phase = phase; },
     focused() { return scoreboardFocused; },
     link() { return watchLink; }
   }; })();`);
@@ -104,6 +105,10 @@ function app(fullscreenMode = "unsupported") {
     context.document.fullscreenElement = null;
     listeners.get('fullscreenchange')();
   };
+  context.api.digits = id => element(id).dataset.value;
+  context.api.selected = id => element(id)['aria-pressed'];
+  context.api.layoutClass = () => bodyClasses.has('scoreboard-led');
+  context.api.layoutPreference = () => storage.get('tennisScoreProLayout');
   context.api.escape = () => listeners.get('keydown')({ key: 'Escape' });
   context.api.modeClass = () => bodyClasses.has('scoreboard-focus');
   context.api.connectionCalls = () => ({ connectCalls, disconnectCalls });
@@ -221,4 +226,42 @@ test('late native fullscreen completion cannot reopen an already closed scoreboa
   assert.equal(a.focused(), false);
   assert.equal(a.modeClass(), false);
   assert.equal(a.nativeElement(), null);
+});
+
+test('LED and classic scoreboards share points, sets, clock and one BLE session', async () => {
+  const a = app('native');
+  await a.connect();
+  a.layout(true);
+  assert.equal(a.selected('layoutLed'), 'true');
+  assert.equal(a.layoutClass(), true);
+  assert.equal(a.layoutPreference(), 'led');
+  assert.equal(a.digits('ledSet1-1'), '0');
+  assert.equal(a.digits('ledSet1-2'), '–');
+  assert.match(a.digits('ledClock'), /^\d{2,}:\d{2}:\d{2}$/);
+  await a.enter();
+  assert.equal(a.point({id:'abcd12340021', player:'p1'}), true);
+  assert.equal(a.digits('ledPoint1'), '15');
+  a.layout(false);
+  assert.equal(a.state().points.p1, 1);
+  assert.equal(a.selected('layoutClassic'), 'true');
+  a.addPoint('p2');
+  a.layout(true);
+  assert.equal(a.digits('ledPoint2'), '15');
+  a.leave();
+  assert.deepEqual(a.connectionCalls(), {connectCalls:1, disconnectCalls:0});
+  assert.equal(a.link().connected, true);
+});
+test('LED columns show set history, live games and deciding super tie-break', () => {
+  const a = app();
+  a.layout(true);
+  for (let i=0;i<24;i++) a.addPoint('p1');
+  assert.equal(a.digits('ledSet1-1'), '6');
+  assert.equal(a.digits('ledSet2-1'), '0');
+  assert.equal(a.digits('ledSet1-2'), '0');
+  for (let i=0;i<24;i++) a.addPoint('p2');
+  assert.equal(a.state().phase,'stb');
+  assert.equal(a.digits('ledPoint1'), '–');
+  assert.equal(a.digits('ledSet1-3'), '0');
+  a.addPoint('p2');
+  assert.equal(a.digits('ledSet2-3'), '1');
 });

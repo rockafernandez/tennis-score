@@ -404,7 +404,6 @@ body.scoreboard-focus #matchView {
   width: 100%; height: 100vh; height: 100dvh; min-height: 0;
   background: var(--bg); overflow: hidden;
 }
-body.scoreboard-focus #matchView > :not(.scoreboard):not(.fullscreen-exit) { display: none !important; }
 body.scoreboard-focus .scoreboard {
   display: grid; width: 100%; height: 100%; margin: 0; border: 0;
   border-radius: 0; box-shadow: none;
@@ -450,4 +449,67 @@ body.scoreboard-focus .fullscreen-exit {
 .fullscreen-exit:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 380px) {
   .fullscreen-entry { max-width: 100px; line-height: 1.2; padding: 8px; }
+}
+
+/* Optional physical-scoreboard layout; shares the existing match and point handlers. */
+.score-layout-bar { display: flex; justify-content: flex-end; gap: 4px; margin: 0 0 10px; }
+.score-layout-bar button {
+  min-height: 44px; padding: 6px 13px; color: var(--text); background: #162638;
+  border: 1px solid #52667a; border-radius: 20px; font: inherit; font-size: .875rem; cursor: pointer;
+}
+.score-layout-bar button[aria-pressed="true"] { background: #e4eff0; border-color: #e4eff0; color: #122d35; font-weight: 800; }
+.score-layout-bar button:focus-visible,.led-row:focus-visible { outline: 3px solid #ffe094; outline-offset: -3px; }
+.led-board { display: none; }
+body.scoreboard-led #matchView > .scoreboard,
+body.scoreboard-led #scoreboardHint { display: none; }
+body.scoreboard-led #matchView > .led-board { display: grid; }
+.led-board {
+  color: #f2efdd; background: #15323e; font-family: system-ui,sans-serif;
+  border: 2px solid #b5c4ba; border-radius: 8px; box-shadow: inset 0 0 0 4px #243e49;
+  box-sizing: border-box; gap: clamp(8px,2vw,20px); padding: clamp(8px, 2.3vw, 26px);
+  min-width: 0; margin-bottom: 12px;
+}
+.led-clock-wrap { display: grid; justify-items: center; gap: 6px; align-content: center; font-size: clamp(.62rem,1.4vw,.9rem); letter-spacing: .12em; font-weight: 800; }
+.led-clock,.led-value { display: flex; align-items: center; justify-content: center; min-width: 0; gap: 7%; background: #0b171e; border-radius: 4px; color: #ffcf52; }
+.led-red { color: #ff5b61; }
+.led-clock { width: min(80%, 24rem); height: clamp(34px, 9vw, 76px); gap: 2%; padding: 3px 7px; }
+.led-clock svg { height: 92%; max-width: 13%; }
+.led-clock .led-colon { max-width: 5%; color: #ffc857; }
+.led-board svg { fill: currentColor; flex: 0 1 auto; min-width: 0; }
+.led-table { display: grid; gap: clamp(4px,1vw,11px); }
+.led-head,.led-row {
+  display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(0, .60fr) minmax(0, 1.08fr) repeat(3,minmax(0,.81fr));
+  align-items: stretch; column-gap: clamp(3px, 1vw, 12px);
+}
+.led-head { font-weight: 850; font-size: clamp(.51rem,1.45vw,.93rem); text-align: center; letter-spacing: .015em; align-items: center; }
+.led-head span:first-child { text-align: left; padding-left: 2px; }
+.led-row {
+  background: transparent; color: inherit; border: 0; border-radius: 3px; cursor: pointer; text-align: left; padding: 0;
+  min-height: clamp(48px,10vw,110px); font: inherit; width: 100%;
+}
+.led-name { align-self: center; padding-left: 2px; font-weight: 900; font-size: clamp(.76rem,2.6vw,2rem); overflow-wrap: anywhere; }
+.led-serving { display: grid; place-items: center; background: #0b171e; border-radius: 4px; align-self: center; aspect-ratio: 1; }
+.led-dot { display: block; width: 58%; aspect-ratio: 1; border-radius: 50%; background: #34272c; }
+.led-dot.is-serving { background: #ff5b61; box-shadow: 0 0 11px #ff535b70; }
+.led-value { padding: 3px 2px; }
+.led-value svg { width: 37%; height: clamp(22px, 7vw, 76px); }
+body.scoreboard-focus #matchView > :not(.scoreboard):not(.fullscreen-exit):not(.led-board):not(.score-layout-bar) { display: none !important; }
+/* The focused view retains only its switch, exit, and the visible scoreboard. */
+body.scoreboard-focus #matchView > .score-layout-bar {
+  display: flex !important; position: absolute; z-index: 2; margin: 0;
+  top: max(10px,env(safe-area-inset-top)); left: max(10px,env(safe-area-inset-left));
+}
+body.scoreboard-focus.scoreboard-led #matchView > .led-board {
+  display: grid !important; position: absolute; inset: 0; margin: 0; border-radius: 0;
+  grid-template-rows: auto auto; align-content: center; overflow-y: auto;
+  padding: max(61px, calc(env(safe-area-inset-top) + 56px)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  gap: clamp(7px, 2.5dvh, 23px);
+}
+body.scoreboard-focus.scoreboard-led .led-row { min-height: min(22dvh, 140px); }
+body.scoreboard-focus.scoreboard-led .led-value svg { height: min(16dvh, 10vw, 110px); }
+body.scoreboard-focus.scoreboard-led .led-serving { width: min(100%, 15dvh, 70px); justify-self: center; }
+body.scoreboard-focus.scoreboard-led .led-clock { height: clamp(27px, 11dvh, 95px); }
+@media (orientation: portrait) {
+  body.scoreboard-focus.scoreboard-led .led-row { min-height: clamp(56px, 15vw, 120px); }
+  body.scoreboard-focus.scoreboard-led .led-value svg { height: clamp(24px, 9vw, 88px); }
 }
