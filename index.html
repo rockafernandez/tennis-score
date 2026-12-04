@@ -9,7 +9,7 @@
   <title>Tennis Score Pro</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <main class="app-shell">
@@ -99,47 +99,47 @@
           <div class="led-head" aria-hidden="true">
             <span>JUGADOR</span><span>SAQUE</span><span>GAME</span><span>SET 1</span><span>SET 2</span><span id="ledThirdHeader">SET 3</span>
           </div>
-          <button type="button" id="ledP1" class="led-row">
+          <div class="led-row">
             <span class="led-name" id="ledName1">JUGADOR 1</span>
             <span class="led-serving"><span class="led-dot" id="ledServe1"></span></span>
-            <span class="led-value led-red" id="ledPoint1"></span>
-            <span class="led-value" id="ledSet1-1"></span>
-            <span class="led-value" id="ledSet1-2"></span>
-            <span class="led-value" id="ledSet1-3"></span>
-          </button>
-          <button type="button" id="ledP2" class="led-row">
+            <button type="button" class="led-value led-red score-hit" id="ledPoint1"></button>
+            <button type="button" class="led-value score-hit" id="ledSet1-1" disabled></button>
+            <button type="button" class="led-value score-hit" id="ledSet1-2" disabled></button>
+            <button type="button" class="led-value score-hit" id="ledSet1-3" disabled></button>
+          </div>
+          <div class="led-row">
             <span class="led-name" id="ledName2">JUGADOR 2</span>
             <span class="led-serving"><span class="led-dot" id="ledServe2"></span></span>
-            <span class="led-value led-red" id="ledPoint2"></span>
-            <span class="led-value" id="ledSet2-1"></span>
-            <span class="led-value" id="ledSet2-2"></span>
-            <span class="led-value" id="ledSet2-3"></span>
-          </button>
+            <button type="button" class="led-value led-red score-hit" id="ledPoint2"></button>
+            <button type="button" class="led-value score-hit" id="ledSet2-1" disabled></button>
+            <button type="button" class="led-value score-hit" id="ledSet2-2" disabled></button>
+            <button type="button" class="led-value score-hit" id="ledSet2-3" disabled></button>
+          </div>
         </div>
       </section>
 
       <section class="scoreboard panel" aria-label="Marcador: puntos, games y sets">
         <div class="scoreboard-players">
-          <button id="pointP1" class="score-player score-player-one" type="button" aria-describedby="scoreboardHint">
+          <div class="score-player score-player-one">
             <span class="score-player-name">
               <span id="serveP1" class="serve-dot hidden" aria-label="Al servicio">●</span>
               <span id="nameP1">JUGADOR 1</span>
             </span>
-            <span class="score-points"><span class="score-caption">Puntos</span><span id="pointValueP1" class="score-points-value">0</span></span>
+            <button id="pointP1" type="button" class="score-points score-hit"><span class="score-caption">Puntos</span><span id="pointValueP1" class="score-points-value">0</span></button>
             <span class="score-small score-sets"><span class="score-caption">Sets</span><span id="setsP1">0</span></span>
-            <span class="score-small score-games"><span class="score-caption">Games</span><span id="gamesP1">0</span></span>
-            <span class="score-tap">+ PUNTO</span>
-          </button>
-          <button id="pointP2" class="score-player score-player-two" type="button" aria-describedby="scoreboardHint">
+            <button id="gameP1" type="button" class="score-small score-games score-hit"><span class="score-caption">Games</span><span id="gamesP1">0</span></button>
+            <span class="score-tap">PUNTOS + · GAMES +</span>
+          </div>
+          <div class="score-player score-player-two">
             <span class="score-player-name">
               <span id="serveP2" class="serve-dot hidden" aria-label="Al servicio">●</span>
               <span id="nameP2">RIVAL</span>
             </span>
-            <span class="score-points"><span class="score-caption">Puntos</span><span id="pointValueP2" class="score-points-value">0</span></span>
+            <button id="pointP2" type="button" class="score-points score-hit"><span class="score-caption">Puntos</span><span id="pointValueP2" class="score-points-value">0</span></button>
             <span class="score-small score-sets"><span class="score-caption">Sets</span><span id="setsP2">0</span></span>
-            <span class="score-small score-games"><span class="score-caption">Games</span><span id="gamesP2">0</span></span>
-            <span class="score-tap">+ PUNTO</span>
-          </button>
+            <button id="gameP2" type="button" class="score-small score-games score-hit"><span class="score-caption">Games</span><span id="gamesP2">0</span></button>
+            <span class="score-tap">PUNTOS + · GAMES +</span>
+          </div>
         </div>
         <div class="scoreboard-history" aria-label="Resultado de sets anteriores">
           <span class="history-title">Sets anteriores</span>
@@ -147,7 +147,7 @@
           <span class="history-set"><span>Set 2</span><strong><span id="s2P1">–</span> · <span id="s2P2">–</span></strong></span>
         </div>
       </section>
-      <p id="scoreboardHint" class="scoreboard-hint">Toca la mitad del jugador para sumar un punto. ● indica quién sirve.</p>
+      <p id="scoreboardHint" class="scoreboard-hint">Toca Puntos para sumar un punto o Games para adjudicar el game completo. ● indica quién sirve.</p>
 
       <div class="action-row scoreboard-actions">
         <button id="undoBtn" class="secondary" type="button">↶ DESHACER</button>
@@ -226,6 +226,7 @@
 
         <div class="winner-actions">
           <button id="downloadImageBtn" class="primary" type="button">DESCARGAR IMAGEN FINAL</button>
+          <button id="winnerUndo" class="secondary" type="button">↶ DESHACER</button>
           <button id="winnerNewMatch" class="secondary" type="button">NUEVO PARTIDO</button>
         </div>
       </div>
@@ -245,6 +246,6 @@
   </main>
 
   <script src="watch4.js"></script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

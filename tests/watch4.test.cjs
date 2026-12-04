@@ -47,7 +47,7 @@ function app(fullscreenMode = "unsupported") {
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
       textContent: '', value: '', classList: { add() {}, remove() {}, toggle() {} },
-      addEventListener() {}, style: {}, dataset: {},
+      addEventListener(name, callback) { this.events[name] = callback; }, events: {}, style: {}, dataset: {},
       setAttribute(name, value) { this[name] = value; }, focus() {},
     });
     return elements.get(id);
@@ -83,6 +83,8 @@ function app(fullscreenMode = "unsupported") {
   }
   vm.createContext(context);
   let source = fs.readFileSync(require.resolve('../app.js'), 'utf8');
+  // Canvas pixels are irrelevant to scoring; keep the winner view logic active.
+  source = source.replace('    drawSummaryCanvas();\n  }\n\n  function metadataText()', '  }\n\n  function metadataText()');
   source = source.replace(/\}\)\(\);\s*$/, `globalThis.api = {
     start() { match = newMatch({p1:'ME',p2:'RIVAL'}); history=[]; saveMatch(); },
     point: receiveWatchPoint, addPoint, undo, state() { return JSON.parse(JSON.stringify(match)); },
@@ -104,6 +106,12 @@ function app(fullscreenMode = "unsupported") {
   context.api.nativeExit = () => {
     context.document.fullscreenElement = null;
     listeners.get('fullscreenchange')();
+  };
+  context.api.disabled = id => !!element(id).disabled;
+  context.api.tap = id => {
+    const control = element(id);
+    assert.equal(typeof control.events.click, 'function', id + ' has a click handler');
+    if (!control.disabled) control.events.click();
   };
   context.api.digits = id => element(id).dataset.value;
   context.api.selected = id => element(id)['aria-pressed'];
@@ -264,4 +272,68 @@ test('LED columns show set history, live games and deciding super tie-break', ()
   assert.equal(a.digits('ledSet1-3'), '0');
   a.addPoint('p2');
   assert.equal(a.digits('ledSet2-3'), '1');
+});
+
+test('Classic game taps reset points and advance service; undo restores the original point and server', () => {
+  const a = app();
+  a.tap('pointP2');
+  a.tap('pointP2');
+  a.tap('gameP1');
+  assert.deepEqual({...a.state().games}, {p1:1,p2:0});
+  assert.deepEqual({...a.state().points}, {p1:0,p2:0});
+  assert.equal(a.state().server, 'p2');
+  a.tap('undoBtn');
+  assert.deepEqual({...a.state().games}, {p1:0,p2:0});
+  assert.deepEqual({...a.state().points}, {p1:0,p2:2});
+  assert.equal(a.state().server, 'p1');
+});
+test('LED awards only games in the current set and gives only points in a tie-break', () => {
+  const a = app();
+  a.layout(true);
+  assert.equal(a.disabled('ledSet1-2'), true);
+  a.tap('ledSet1-2');
+  assert.equal(a.state().games.p1, 0);
+  for (let i = 0; i < 6; i++) {
+    a.tap('ledSet1-1');
+    a.tap('ledSet2-1');
+  }
+  assert.equal(a.state().phase, 'tiebreak');
+  assert.equal(a.disabled('gameP1'), true);
+  assert.equal(a.disabled('ledSet1-1'), true);
+  a.tap('ledSet1-1');
+  a.tap('ledPoint1');
+  assert.deepEqual({...a.state().games}, {p1:6,p2:6});
+  assert.equal(a.state().tiePoints.p1, 1);
+  a.tap('undoBtn');
+  a.tap('undoBtn');
+  assert.equal(a.state().phase, 'game');
+  assert.deepEqual({...a.state().games}, {p1:6,p2:5});
+  assert.equal(a.disabled('ledSet1-1'), false);
+});
+test('LED super tie-break cell adds one point without awarding a game', () => {
+  const a = app();
+  a.layout(true);
+  for (let i=0;i<6;i++) a.tap('ledSet1-1');
+  for (let i=0;i<6;i++) a.tap('ledSet2-2');
+  assert.equal(a.state().phase,'stb');
+  assert.equal(a.disabled('ledSet1-1'),true);
+  assert.equal(a.disabled('ledSet1-2'),true);
+  assert.equal(a.disabled('ledPoint1'),true);
+  a.tap('ledSet1-3');
+  assert.equal(a.digits('ledSet1-3'), '1');
+  assert.deepEqual({...a.state().games}, {p1:0,p2:0});
+});
+test('A game that wins the match can be undone from the winner screen', () => {
+  const a = app();
+  for (let i=0;i<11;i++) a.tap('gameP1');
+  a.tap('pointP2');
+  a.tap('gameP1');
+  assert.equal(a.state().phase,'finished');
+  assert.equal(a.state().winner,'p1');
+  assert.equal(a.disabled('winnerUndo'),false);
+  a.tap('winnerUndo');
+  assert.equal(a.state().phase,'game');
+  assert.deepEqual({...a.state().games},{p1:5,p2:0});
+  assert.deepEqual({...a.state().points},{p1:0,p2:1});
+  assert.equal(a.state().winner,null);
 });

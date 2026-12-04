@@ -360,6 +360,21 @@
     if (navigator.vibrate) navigator.vibrate(35);
   }
 
+  function addGame(player) {
+    if (!match || match.phase !== "game") return;
+    pushHistory();
+    winGame(player);
+    saveMatch();
+    if (match.phase !== "finished") render();
+    if (navigator.vibrate) navigator.vibrate(35);
+  }
+
+  function tapLedSet(player, index) {
+    if (!match) return;
+    if (match.phase === "stb" && index === 2) addPoint(player);
+    else if (match.phase === "game" && index === match.completedSets.length) addGame(player);
+  }
+
   function undo() {
     if (!history.length) return;
     const receipts = match.watchReceipts || [];
@@ -430,10 +445,23 @@
       });
       $("ledName" + n).textContent = match.players[player];
       $("ledServe" + n).classList.toggle("is-serving", serving);
-      $("ledP" + n).setAttribute("aria-label", match.players[player] + (serving ? ", al saque" : "") +
-        ", puntos " + point + ", sets " + sets.join(", ") + ". Sumar punto");
-      showDigits("ledPoint" + n, point);
-      sets.forEach((value, index) => showDigits("ledSet" + n + "-" + (index + 1), value));
+      const name = match.players[player] + (serving ? ", al saque" : "");
+      const pointId = "ledPoint" + n;
+      showDigits(pointId, point);
+      $(pointId).disabled = stb;
+      $(pointId).setAttribute("aria-label", name + (stb ? ": los puntos se anotan en STB" : ": " + point + " puntos. Sumar punto"));
+      sets.forEach((value, index) => {
+        const id = "ledSet" + n + "-" + (index + 1);
+        const cell = $(id);
+        const liveGame = match.phase === "game" && index === match.completedSets.length;
+        const liveStb = stb && index === 2;
+        showDigits(id, value);
+        cell.disabled = !liveGame && !liveStb;
+        cell.classList.toggle("score-hit-game", liveGame);
+        cell.setAttribute("aria-label", name + (liveStb
+          ? ": " + value + " puntos de súper tie-break. Sumar punto"
+          : ", set " + (index + 1) + ": " + value + " games." + (liveGame ? " Sumar game" : "")));
+      });
     }
     renderLedClock();
   }
@@ -447,7 +475,7 @@
     if (save) {
       try { localStorage.setItem(LAYOUT_KEY, useLed ? "led" : "classic"); } catch (_) {}
     }
-    renderLedBoard();
+    if (match && match.phase !== "finished") render();
   }
 
   function renderTimersOnly() {
@@ -535,6 +563,17 @@
 
     $("totalTime").textContent = formatDuration(elapsedMs());
     $("currentSetTime").textContent = formatDuration(currentSegmentElapsedMs());
+    for (const [n, player] of [[1, "p1"], [2, "p2"]]) {
+      const name = match.players[player] + (match.server === player ? ", al saque" : "");
+      $("pointP" + n).setAttribute("aria-label", name + ": " + $("pointValueP" + n).textContent + " puntos. Sumar punto");
+      const gameButton = $("gameP" + n);
+      gameButton.disabled = match.phase !== "game";
+      gameButton.setAttribute("aria-label", name + ": " + $("gamesP" + n).textContent + " games." +
+        (gameButton.disabled ? "" : " Sumar game"));
+    }
+    $("scoreboardHint").textContent = ledSelected
+      ? "Toca GAME para sumar un punto o la casilla resaltada del set activo para adjudicar un game. En STB, toca la última columna."
+      : "Toca Puntos para sumar un punto o Games para adjudicar el game completo. ● indica quién sirve.";
     renderSetTimes();
     renderLedBoard();
     scheduleMediaMetadataUpdate();
@@ -568,6 +607,7 @@
     showView("winner");
     if (!match || !match.winner) return;
 
+    $("winnerUndo").disabled = !history.length;
     $("winnerTournament").textContent = match.tournament;
     $("winnerRound").textContent = match.round;
     $("winnerName").textContent = match.players[match.winner];
@@ -907,12 +947,18 @@
 
   $("layoutClassic").addEventListener("click", () => applyLayout(false));
   $("layoutLed").addEventListener("click", () => applyLayout(true));
-  $("ledP1").addEventListener("click", () => addPoint("p1"));
-  $("ledP2").addEventListener("click", () => addPoint("p2"));
+  for (const [n, player] of [[1, "p1"], [2, "p2"]]) {
+    $("ledPoint" + n).addEventListener("click", () => addPoint(player));
+    $("gameP" + n).addEventListener("click", () => addGame(player));
+    for (const index of [0, 1, 2]) {
+      $("ledSet" + n + "-" + (index + 1)).addEventListener("click", () => tapLedSet(player, index));
+    }
+  }
 
   $("pointP1").addEventListener("click", () => addPoint("p1"));
   $("pointP2").addEventListener("click", () => addPoint("p2"));
   $("undoBtn").addEventListener("click", undo);
+  $("winnerUndo").addEventListener("click", undo);
   $("activateWatch").addEventListener("click", activateWatch);
   $("newMatchBtn").addEventListener("click", confirmNewMatch);
   $("winnerNewMatch").addEventListener("click", confirmNewMatch);

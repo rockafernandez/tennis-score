@@ -333,8 +333,6 @@ select:focus {
   background: linear-gradient(205deg, #344a27, #1d3025);
   border-left: 1px solid rgba(255,255,255,.2);
 }
-.score-player:active { filter: brightness(1.22); }
-.score-player:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
 .score-player-name {
   grid-area: name; display: flex; align-items: center; justify-content: center; gap: 6px;
   min-width: 0; padding: 15px 10px; font-size: clamp(1rem, 3vw, 1.25rem);
@@ -460,8 +458,7 @@ body.scoreboard-focus .fullscreen-exit {
 .score-layout-bar button[aria-pressed="true"] { background: #e4eff0; border-color: #e4eff0; color: #122d35; font-weight: 800; }
 .score-layout-bar button:focus-visible,.led-row:focus-visible { outline: 3px solid #ffe094; outline-offset: -3px; }
 .led-board { display: none; }
-body.scoreboard-led #matchView > .scoreboard,
-body.scoreboard-led #scoreboardHint { display: none; }
+body.scoreboard-led #matchView > .scoreboard { display: none; }
 body.scoreboard-led #matchView > .led-board { display: grid; }
 .led-board {
   color: #f2efdd; background: #15323e; font-family: system-ui,sans-serif;
@@ -590,3 +587,18 @@ body.scoreboard-focus.scoreboard-led .led-clock { height: clamp(27px, 11dvh, 95p
     width: 83%;
   }
 }
+
+/* Score cells are independent touch and keyboard controls. */
+.score-player, .led-row { cursor: default; text-align: center; }
+.led-name { text-align: left; }
+button.score-hit { min-width: 0; color: inherit; font: inherit; border: 0; }
+button.score-points, button.score-games { background: transparent; }
+.score-games { border-radius: 0; }
+.score-player-one button.score-games { border-left: 1px solid rgba(255,255,255,.16); }
+.score-player-two button.score-games { border-right: 1px solid rgba(255,255,255,.16); }
+button.led-value { color: #ffcf52; }
+button.led-red { color: #ff5b61; }
+button.score-hit:not(:disabled):active { filter: brightness(1.35); background-color: rgba(255,255,255,.16); }
+button.score-hit:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
+button.score-hit:disabled { cursor: default; opacity: 1; }
+button.score-hit-game { box-shadow: inset 0 -3px #e9b650; }
