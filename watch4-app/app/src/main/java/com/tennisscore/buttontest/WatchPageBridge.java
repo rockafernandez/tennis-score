@@ -18,10 +18,13 @@ final class WatchPageBridge {
     static final UUID SERVICE = UUID.fromString("7b9e1000-52b6-4b5a-a913-68233db01104");
     static final UUID EVENT = UUID.fromString("7b9e1001-52b6-4b5a-a913-68233db01104");
     static final UUID ACK = UUID.fromString("7b9e1002-52b6-4b5a-a913-68233db01104");
+    static final UUID SCORE = UUID.fromString("7b9e1003-52b6-4b5a-a913-68233db01104");
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     interface Listener {
         void status(String text);
-        void confirmed(boolean rival);
+        void confirmed(String action);
+        void score(ScoreSnapshot snapshot);
+        void connection(boolean connected);
     }
     private final Context context;
     private final Handler handler;
@@ -35,13 +38,14 @@ final class WatchPageBridge {
     private String session = UUID.randomUUID().toString().substring(0, 8);
     private int sequence;
     private String pendingId;
-    private boolean pendingRival;
+    private String pendingAction;
     private final Runnable timeout;
 
     WatchPageBridge(Context context, Handler handler, Listener listener) {
         this.context = context; this.handler = handler; this.listener = listener;
         timeout = () -> {
             pendingId = null;
+            listener.score(null);
             listener.status("Sin confirmar: revisa la página");
         };
     }
@@ -67,6 +71,8 @@ final class WatchPageBridge {
             service.addCharacteristic(events);
             service.addCharacteristic(new BluetoothGattCharacteristic(ACK,
                     BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE));
+            service.addCharacteristic(new BluetoothGattCharacteristic(SCORE,
+                    BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE));
             started = true;
             if (!server.addService(service)) { close(); listener.status("No se pudo crear el servicio BLE"); }
             else listener.status("Preparando conexión…");
@@ -75,15 +81,17 @@ final class WatchPageBridge {
         }
     }
 
-    void send(boolean rival) {
+    void send(boolean rival) { sendAction(rival ? "p2" : "p1"); }
+    void sendUndo() { sendAction("undo"); }
+    private void sendAction(String action) {
         if (!subscribed || client == null || server == null) {
             listener.status("En la página toca CONECTAR WATCH4"); return;
         }
         if (pendingId != null) { listener.status("Espera la confirmación anterior"); return; }
         if (sequence == 65535) { session = UUID.randomUUID().toString().substring(0, 8); sequence = 0; }
         pendingId = session + String.format(Locale.ROOT, "%04x", ++sequence);
-        pendingRival = rival;
-        byte[] payload = (pendingId + (rival ? ":p2" : ":p1")).getBytes(StandardCharsets.US_ASCII);
+        pendingAction = action;
+        byte[] payload = (pendingId + ":" + action).getBytes(StandardCharsets.US_ASCII);
         boolean sent;
         try {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -94,13 +102,13 @@ final class WatchPageBridge {
             }
         } catch (SecurityException | IllegalStateException error) { sent = false; }
         if (!sent) { pendingId = null; listener.status("No enviado: revisa la conexión"); return; }
-        listener.status("Enviando punto…");
+        listener.status("undo".equals(action) ? "Deshaciendo…" : "Enviando punto…");
         handler.postDelayed(timeout, 5000);
     }
 
     private final AdvertiseCallback advertising = new AdvertiseCallback() {
         @Override public void onStartSuccess(AdvertiseSettings settings) {
-            handler.post(() -> listener.status("En Chrome: CONECTAR WATCH4"));
+            handler.post(() -> listener.status("En la página: CONECTAR WATCH4"));
         }
         @Override public void onStartFailure(int error) {
             handler.post(() -> { close(); listener.status("No se pudo anunciar BLE: " + error); });
@@ -131,10 +139,12 @@ final class WatchPageBridge {
                     listener.status("Página conectando…");
                 } else if (device.equals(client)) {
                     client = null; subscribed = false;
+                    listener.connection(false);
+                    listener.score(null);
                     handler.removeCallbacks(timeout);
                     boolean uncertain = pendingId != null;
                     pendingId = null;
-                    listener.status(uncertain ? "Sin confirmar: revisa página" : "Desconectado: reconecta en Chrome");
+                    listener.status(uncertain ? "Sin confirmar: revisa página" : "Desconectado: reconecta en la página");
                 }
             });
         }
@@ -156,7 +166,11 @@ final class WatchPageBridge {
                 if (valid) subscribed = enable;
                 if (responseNeeded) server.sendResponse(device, id, valid ? BluetoothGatt.GATT_SUCCESS
                         : BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null);
-                if (valid) listener.status(enable ? "Conectado a la página ✓" : "Página desconectada");
+                if (valid) {
+                    listener.connection(enable);
+                    if (!enable) listener.score(null);
+                    listener.status(enable ? "Página conectada ✓" : "Página desconectada");
+                }
             });
         }
         @Override public void onCharacteristicWriteRequest(BluetoothDevice device, int id,
@@ -164,16 +178,21 @@ final class WatchPageBridge {
             byte[] copy = value.clone();
             handler.post(() -> {
                 if (server == null) return;
+                boolean sameSession = device.equals(client) && subscribed && !prepared && offset == 0;
+                boolean isScore = SCORE.equals(characteristic.getUuid());
+                ScoreSnapshot snapshot = isScore && sameSession ? ScoreSnapshot.parse(copy) : null;
                 String receipt = new String(copy, StandardCharsets.US_ASCII);
-                boolean valid = device.equals(client) && ACK.equals(characteristic.getUuid()) && !prepared && offset == 0
-                        && receipt.matches("[AN]:[0-9a-f]{12}");
+                boolean valid = sameSession && (isScore ? snapshot != null
+                        : ACK.equals(characteristic.getUuid()) && receipt.matches("[AN]:[0-9a-f]{12}"));
                 if (responseNeeded) server.sendResponse(device, id, valid ? BluetoothGatt.GATT_SUCCESS
                         : BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null);
-                if (!valid || pendingId == null || !receipt.substring(2).equals(pendingId)) return;
+                if (!valid) return;
+                if (isScore) { listener.score(snapshot); return; }
+                if (pendingId == null || !receipt.substring(2).equals(pendingId)) return;
                 handler.removeCallbacks(timeout);
                 pendingId = null;
-                if (receipt.charAt(0) == 'A') listener.confirmed(pendingRival);
-                else listener.status("Punto rechazado: abre el partido");
+                if (receipt.charAt(0) == 'A') listener.confirmed(pendingAction);
+                else listener.status("undo".equals(pendingAction) ? "No se pudo deshacer" : "Punto rechazado: abre el partido");
             });
         }
     };

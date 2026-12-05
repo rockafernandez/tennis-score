@@ -19,6 +19,7 @@
   const watchLink = new Watch4Link({
     bluetooth: navigator.bluetooth,
     onPoint: receiveWatchPoint,
+    getScore: watchScore,
     onStatus: (message, connected) => {
       watchMessage = message;
       renderWatchStatus();
@@ -32,15 +33,32 @@
     $("activateWatch").disabled = watchLink.connecting;
   }
 
+  function watchScore() {
+    if (!match) return null;
+    const phase = { game: 1, tiebreak: 2, stb: 3, finished: 4 }[match.phase];
+    const indicator = (phase === 4 ? match.winner : match.server) === "p2" ? 2 : 1;
+    return {
+      phase, indicator, canUndo: history.length > 0,
+      sets: [match.setsWon.p1, match.setsWon.p2],
+      games: [match.games.p1, match.games.p2],
+      points: [0, 0].map((_, i) => {
+        const player = i ? "p2" : "p1";
+        return phase === 1 ? Number(pointLabel(match.points[player])) : match.tiePoints[player];
+      }),
+    };
+  }
+
   function receiveWatchPoint(event) {
     if (!match) return false;
     if ((match.watchReceipts || []).includes(event.id)) return true;
-    if (document.hidden || match.phase === "finished") return false;
+    const isUndo = event.action === "undo";
+    if (document.hidden || (isUndo ? !history.length : match.phase === "finished")) return false;
     const previous = clone(match);
     const previousHistory = history.slice();
     try {
       match.watchReceipts = [...(match.watchReceipts || []), event.id];
-      addPoint(event.player);
+      if (isUndo) undo();
+      else addPoint(event.player);
       return true;
     } catch (error) {
       // A UI failure after persistence must not make a saved point look unaccepted.
@@ -50,7 +68,8 @@
       } catch (_) { /* Storage unavailable: restore the in-memory score below. */ }
       match = previous;
       history = previousHistory;
-      render();
+      if (match.phase === "finished") showWinner();
+      else render();
       throw error;
     }
   }
@@ -162,6 +181,7 @@
 
   function saveMatch() {
     if (match) localStorage.setItem(STORAGE_KEY, JSON.stringify(match));
+    watchLink.queueScore();
   }
 
   function saveSettings() {
@@ -974,6 +994,7 @@
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && match) {
+      watchLink.queueScore();
       if (match.phase === "finished") showWinner();
       else render();
     }

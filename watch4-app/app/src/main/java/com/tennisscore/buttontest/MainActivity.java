@@ -31,6 +31,11 @@ public final class MainActivity extends Activity {
     private TextView connection;
     private TextView scores;
     private TextView result;
+    private TextView detail;
+    private Button undoButton;
+    private Button connectButton;
+    private ScoreSnapshot snapshot;
+    private boolean pageConnected;
     private OnBackInvokedCallback backCallback;
     private int me;
     private int rival;
@@ -54,9 +59,15 @@ public final class MainActivity extends Activity {
 
         scores = new TextView(this);
         scores.setTextColor(Color.WHITE);
-        scores.setTextSize(18);
+        scores.setTextSize(26);
         scores.setGravity(Gravity.CENTER);
         screen.addView(scores);
+
+        detail = new TextView(this);
+        detail.setTextColor(Color.LTGRAY);
+        detail.setTextSize(11);
+        detail.setGravity(Gravity.CENTER);
+        screen.addView(detail);
 
         result = new TextView(this);
         result.setTextColor(Color.WHITE);
@@ -69,20 +80,37 @@ public final class MainActivity extends Activity {
         connection.setTextSize(12);
         connection.setGravity(Gravity.CENTER);
         connection.setText("Solo prueba local");
+        connection.setMaxLines(2);
         screen.addView(connection);
         bridge = new WatchPageBridge(this, handler, new WatchPageBridge.Listener() {
             public void status(String text) { connection.setText(text); Log.i(TAG, "BLE " + text); }
-            public void confirmed(boolean isRival) { recordConfirmed(isRival); }
+            public void confirmed(String action) {
+                if ("undo".equals(action)) {
+                    input = "Marcador corregido ✓";
+                    vibrate(new long[]{0, 50, 70, 50, 70, 50});
+                } else {
+                    boolean rivalPoint = "p2".equals(action);
+                    input = rivalPoint ? "Punto rival ✓" : "Tu punto ✓";
+                    vibrate(rivalPoint);
+                }
+                updateResult();
+            }
+            public void score(ScoreSnapshot value) { snapshot = value; updateResult(); }
+            public void connection(boolean connected) {
+                pageConnected = connected;
+                if (!connected) snapshot = null;
+                updateResult();
+            }
         });
-        Button connect = new Button(this);
-        connect.setText("Conectar página");
-        connect.setTextSize(12);
-        connect.setMinHeight(0);
-        connect.setMinimumHeight(0);
-        connect.setOnClickListener(view -> connectPage());
-        screen.addView(connect);
-        Button exit = new Button(this);
-        exit.setText("Exit");
+        connectButton = smallButton("Conectar página");
+        connectButton.setOnClickListener(view -> connectPage());
+        screen.addView(connectButton);
+        undoButton = smallButton("↶ Deshacer");
+        undoButton.setOnClickListener(view -> {
+            if (pageConnected && snapshot != null && snapshot.canUndo) bridge.sendUndo();
+        });
+        screen.addView(undoButton);
+        Button exit = smallButton("Salir");
         exit.setOnClickListener(view -> finish());
         screen.addView(exit);
         setContentView(screen);
@@ -94,6 +122,16 @@ public final class MainActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
         }
         Log.i(TAG, "Opened single/double test (350 ms), Android " + Build.VERSION.SDK_INT);
+    }
+
+    private Button smallButton(String label) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(11);
+        int target = (int) (44 * getResources().getDisplayMetrics().density);
+        button.setMinHeight(target);
+        button.setMinimumHeight(target);
+        return button;
     }
 
     @Override
@@ -182,11 +220,14 @@ public final class MainActivity extends Activity {
     }
 
     private void vibrate(boolean isLong) {
+        vibrate(isLong ? new long[]{0, 45, 90, 45} : new long[]{0, 45});
+    }
+
+    private void vibrate(long[] pattern) {
         Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-        if (vibrator == null || !vibrator.hasVibrator()) return;
-        // One pulse for Me, two for Rival. No repeat.
-        long[] pattern = isLong ? new long[]{0, 45, 90, 45} : new long[]{0, 45};
-        vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
+        if (vibrator != null && vibrator.hasVibrator()) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
+        }
     }
 
     @Override
@@ -221,7 +262,23 @@ public final class MainActivity extends Activity {
     }
 
     private void updateResult() {
-        scores.setText("Me " + me + "   Rival " + rival);
+        connectButton.setVisibility(pageConnected ? android.view.View.GONE : android.view.View.VISIBLE);
+        undoButton.setVisibility(pageConnected ? android.view.View.VISIBLE : android.view.View.GONE);
+        undoButton.setEnabled(pageConnected && snapshot != null && snapshot.canUndo);
+        if (snapshot == null || snapshot.phase == 0) {
+            scores.setText("– : –");
+            detail.setText(pageConnected ? "Esperando marcador" :
+                    (bridge.isStarted() ? "Marcador sin conexión" : "Prueba: " + me + " : " + rival));
+        } else if (snapshot.phase == 4) {
+            scores.setText(snapshot.sets1 + " : " + snapshot.sets2);
+            detail.setText(snapshot.indicator == 1 ? "Ganaste el partido" : "Ganó tu rival");
+        } else {
+            scores.setText(snapshot.points1 + " : " + snapshot.points2);
+            String serving = snapshot.indicator == 1 ? "Tú al saque" : "Rival al saque";
+            String phase = snapshot.phase == 2 ? "Tie-break · " : snapshot.phase == 3 ? "Súper tie-break · " : "";
+            String games = snapshot.phase == 3 ? "" : "Games " + snapshot.games1 + "–" + snapshot.games2 + "  ·  ";
+            detail.setText(games + "Sets " + snapshot.sets1 + "–" + snapshot.sets2 + "\n" + phase + serving);
+        }
         result.setText(input);
     }
 }

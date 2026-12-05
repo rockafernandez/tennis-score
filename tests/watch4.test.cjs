@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { Watch4Link, decodeEvent } = require('../watch4.js');
+const { Watch4Link, decodeEvent, encodeScore, SCORE, ACK, EVENT } = require('../watch4.js');
 
 const bytes = text => new TextEncoder().encode(text);
 test('BLE packet parsing rejects malformed IDs and players', () => {
@@ -87,7 +87,7 @@ function app(fullscreenMode = "unsupported") {
   source = source.replace('    drawSummaryCanvas();\n  }\n\n  function metadataText()', '  }\n\n  function metadataText()');
   source = source.replace(/\}\)\(\);\s*$/, `globalThis.api = {
     start() { match = newMatch({p1:'ME',p2:'RIVAL'}); history=[]; saveMatch(); },
-    point: receiveWatchPoint, addPoint, undo, state() { return JSON.parse(JSON.stringify(match)); },
+    point: receiveWatchPoint, addPoint, undo, watchScore, state() { return JSON.parse(JSON.stringify(match)); },
     finish() { match.phase='finished'; }, setHidden(v) { document.hidden=v; },
     breakStorage() { localStorage.setItem=() => { throw Error('quota'); }; },
     reload() { loadSaved(); },
@@ -336,4 +336,87 @@ test('A game that wins the match can be undone from the winner screen', () => {
   assert.deepEqual({...a.state().games},{p1:5,p2:0});
   assert.deepEqual({...a.state().points},{p1:0,p2:1});
   assert.equal(a.state().winner,null);
+});
+
+test('undo notifications preserve the earlier point packet format', () => {
+  assert.deepEqual(decodeEvent(bytes('abcd12340001:undo')), {id:'abcd12340001', action:'undo'});
+  assert.equal(decodeEvent(bytes('abcd12340001:undo!')), null);
+  assert.deepEqual([...encodeScore(null)], [1,0,0,0,0,0,0,0,0,0,0,0]);
+  assert.deepEqual([...encodeScore({
+    phase:2, indicator:2, canUndo:true, sets:[1,0], games:[6,6], points:[300,299]
+  })], [1,2,1,2,1,0,6,6,1,44,1,43]);
+});
+test('a watch undo persists the restored score and idempotent receipt together', () => {
+  const a = app();
+  a.tap('pointP1');
+  a.tap('pointP2');
+  const event = {id:'abcd12340021',action:'undo'};
+  assert.equal(a.point(event),true);
+  assert.deepEqual({...a.state().points},{p1:1,p2:0});
+  assert.equal(a.point(event),true);
+  assert.deepEqual({...a.state().points},{p1:1,p2:0});
+  a.reload();
+  assert.equal(a.point(event),true);
+  assert.equal(a.point({id:'abcd12340022',action:'undo'}),false);
+  assert.deepEqual({...a.state().points},{p1:1,p2:0});
+});
+test('watch undo rejects a hidden page and restores score and history on failed storage', () => {
+  const a = app();
+  a.tap('pointP1');
+  a.setHidden(true);
+  const event = {id:'abcd12340023',action:'undo'};
+  assert.equal(a.point(event),false);
+  a.setHidden(false);
+  a.breakStorage();
+  assert.throws(() => a.point(event), /quota/);
+  assert.equal(a.state().points.p1,1);
+  assert.equal(a.watchScore().canUndo,true);
+  assert.equal((a.state().watchReceipts || []).includes(event.id),false);
+});
+test('watch undo can reverse a whole game, including the game that finished the match', () => {
+  const a = app();
+  for (let i=0;i<12;i++) a.tap('gameP1');
+  assert.equal(a.watchScore().phase,4);
+  assert.equal(a.watchScore().canUndo,true);
+  assert.equal(a.point({id:'abcd12340024',action:'undo'}),true);
+  assert.equal(a.watchScore().phase,1);
+  assert.deepEqual([...a.watchScore().games],[5,0]);
+});
+test('browser sends initial and updated score to new APKs; old APK still accepts points', async () => {
+  for (const modern of [true,false]) {
+    const writes = [];
+    let score = {phase:1,indicator:1,canUndo:false,sets:[0,0],games:[0,0],points:[0,0]};
+    const eventChar = {addEventListener(){},removeEventListener(){},async startNotifications(){}};
+    const service = {
+      async getCharacteristic(uuid) {
+        if (uuid === EVENT) return eventChar;
+        if (uuid === ACK) return { async writeValueWithResponse(data){ writes.push(new TextDecoder().decode(data)); } };
+        if (uuid === SCORE && modern) return { async writeValueWithResponse(data){ writes.push([...data]); } };
+        throw Error('Not found');
+      }
+    };
+    const device = {addEventListener(){},removeEventListener(){},gatt:{async connect(){return {async getPrimaryService(){return service;}};}}};
+    const link=new Watch4Link({bluetooth:{async requestDevice(){return device;}},onStatus(){},getScore:()=>score,
+      onPoint(event){
+        score={...score,canUndo:event.player==='p1',points:event.player==='p1'?[15,0]:[0,0]};
+        link.queueScore();
+        return true;
+      }});
+    await link.connect();
+    await link.queue;
+    assert.equal(link.connected,true);
+    // A local input has no watch notification; it still sends the new score.
+    score={...score,games:[1,0]};
+    link.queueScore();
+    await link.queue;
+    const payload=bytes('abcd12340025:p1');
+    link.onEvent({target:{value:new DataView(payload.buffer)}});
+    await link.queue;
+    await link.queue;
+    if (modern) assert.deepEqual(writes, [
+      [1,1,0,1,0,0,0,0,0,0,0,0], [1,1,0,1,0,0,1,0,0,0,0,0],
+      'A:abcd12340025', [1,1,1,1,0,0,1,0,0,15,0,0]
+    ]);
+    else assert.deepEqual(writes,['A:abcd12340025']);
+  }
 });
